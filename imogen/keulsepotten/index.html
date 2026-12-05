@@ -509,7 +509,7 @@ function makeBird() {
   return { mesh: g, wings, x: 0, z: 0, vx: 0, vz: 0, flap: Math.random() * 6, dead: false };
 }
 let birds = [];
-function removeBird(b) { scene.remove(b.mesh); }
+function removeBird(b) { b.mesh.parent?.remove(b.mesh); }
 
 /* =====================================================================
    Pots
@@ -771,6 +771,16 @@ const sfx = {
   wall() { tone('sine', 900, 600, .04, .05); },
   power() { [523, 659, 784, 1046].forEach((n, i) => tone('square', n, n, .09, .05, i * .07)); },
   lose() { tone('sine', 700, 140, .7, .2); },
+  meow() {
+    // a small kitten mew: a sawtooth sliding up then down through a vowel-ish filter
+    const a = ac(), t0 = a.currentTime;
+    const o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(520, t0); o.frequency.linearRampToValueAtTime(820, t0 + .12); o.frequency.linearRampToValueAtTime(560, t0 + .38);
+    f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(900, t0); f.frequency.linearRampToValueAtTime(1700, t0 + .15); f.frequency.linearRampToValueAtTime(1000, t0 + .38);
+    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.25, t0 + .04); g.gain.exponentialRampToValueAtTime(.001, t0 + .42);
+    o.connect(f).connect(g).connect(master); o.start(t0); o.stop(t0 + .45);
+  },
   throw() { tone('sine', 400, 900, .12, .08); this.chirp(); },
 };
 function setMuted(m) {
@@ -809,6 +819,7 @@ function birdSpeed() { return Math.min(10 + (level - 1) * 1.1, 17); }
 
 function ready() {
   for (const b of birds) removeBird(b);
+  if (held) removeBird(held);
   birds = [];
   held = makeBird();
   state = 'ready';
@@ -826,12 +837,14 @@ function launch() {
   state = 'play';
 }
 function newGame() {
+  catReset();
   level = 1; score = 0; lives = 3; combo = 0;
   for (const d of drops) scene.remove(d.sprite); drops = [];
   active.big = active.fire = active.slow = 0;
   buildPots(level); hud(); hideOverlay(); ready();
 }
 function nextLevel() {
+  catReset();
   level++;
   for (const d of drops) scene.remove(d.sprite); drops = [];
   active.big = active.fire = active.slow = 0;
@@ -950,6 +963,189 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sta
 $('go').onclick = e => { e.stopPropagation(); ac(); newGame(); };
 
 /* =====================================================================
+   The kitten. Every so often it slips in over a side rail, stalks a
+   cockatiel in the open floor between father and the pots, pounces,
+   and carries it off. No life is lost: father simply takes another.
+   ===================================================================== */
+const tabbyTex = canvasTex(256, 128, (g, w, h) => {
+  const r = rngFrom(31);
+  g.fillStyle = '#857360'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1500; i++) {                 // fur speckle
+    g.fillStyle = r() < .5 ? 'rgba(220,200,170,.18)' : 'rgba(40,30,20,.18)';
+    g.fillRect(r() * w, r() * h, 1 + r() * 2, 2 + r() * 4);
+  }
+  g.strokeStyle = '#3a2f25'; g.lineCap = 'round';
+  for (let x = 6; x < w; x += 16) {                // mackerel stripes, wavy
+    g.lineWidth = 4 + r() * 3;
+    g.beginPath();
+    for (let y = 0; y <= h; y += 8) { const xx = x + Math.sin(y / 14 + x) * 4; y ? g.lineTo(xx, y) : g.moveTo(xx, y); }
+    g.stroke();
+  }
+}, true);
+const tabbyMat = new THREE.MeshStandardMaterial({ map: tabbyTex, roughness: 1 });
+const catWhite = new THREE.MeshStandardMaterial({ color: '#f3f0ea', roughness: 1 });
+const catPink  = new THREE.MeshStandardMaterial({ color: '#d99a9a', roughness: 1 });
+
+function makeCat() {
+  const g = new THREE.Group();               // world position, rotation = facing
+  const body = new THREE.Group(); g.add(body);
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(.4, 20, 14), tabbyMat);
+  torso.scale.set(.85, .8, 1.55); torso.position.y = .62; torso.castShadow = true; body.add(torso);
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(.24, 14, 10), catWhite);
+  chest.position.set(0, .55, .45); chest.scale.set(1, 1.1, .8); body.add(chest);
+  const legs = [];
+  for (const [x, z] of [[-.2, .42], [.2, .42], [-.2, -.4], [.2, -.4]]) {
+    const hip = new THREE.Group(); hip.position.set(x, .58, z); body.add(hip);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(.09, .08, .5, 10), tabbyMat);
+    leg.position.y = -.27; leg.castShadow = true; hip.add(leg);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(.1, 10, 8), catWhite);   // the white socks
+    paw.scale.set(1, .7, 1.3); paw.position.set(0, -.53, .03); hip.add(paw);
+    legs.push(hip);
+  }
+  const tail = new THREE.Group(); tail.position.set(0, .72, -.58); body.add(tail);
+  const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(.04, .08, .85, 8), tabbyMat);
+  tailMesh.position.y = .42; tailMesh.castShadow = true; tail.add(tailMesh);
+  tail.rotation.x = -.6;
+  const neck = new THREE.Group(); neck.position.set(0, .95, .52); body.add(neck);
+  const head = makeHead('kat.png', .915, tabbyMat, '#7d6b58');
+  head.scale.setScalar(.5); head.position.y = .1; neck.add(head);
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(.13, .26, 4), tabbyMat);
+    ear.position.set(s * .29, .52, -.05); ear.rotation.z = -s * .35; ear.castShadow = true; neck.add(ear);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(.07, .16, 4), catPink);
+    inner.position.set(s * .29, .5, .02); inner.rotation.z = -s * .35; neck.add(inner);
+  }
+  const mouth = new THREE.Group(); mouth.position.set(0, -.08, .5); neck.add(mouth);   // where a cockatiel ends up
+  g.visible = false;
+  g.scale.setScalar(1.4);   // a kitten, but big enough to read at this distance
+  scene.add(g);
+  return { group: g, body, legs, tail, neck, mouth, mode: 'away', timer: 14 + Math.random() * 10,
+           x: 0, z: 0, y: 0, side: 1, prey: null, carried: null, t: 0, phase: 0, speed: 0,
+           leap: null, heading: 0 };
+}
+const cat = makeCat();
+
+function catReset() {
+  if (cat.carried) { removeBird(cat.carried); cat.carried = null; }
+  cat.prey = null; cat.leap = null;
+  cat.mode = 'away'; cat.group.visible = false;
+  cat.timer = 12 + Math.random() * 12;
+}
+function catEnter() {
+  cat.side = Math.random() < .5 ? -1 : 1;
+  cat.x = cat.side * (FIELD_X + 2.5); cat.z = 2 + Math.random() * 5;
+  cat.mode = 'prowl'; cat.t = 0; cat.group.visible = true;
+  sfx.meow();
+}
+function catMoveTo(tx, tz, speed, dt) {
+  const dx = tx - cat.x, dz = tz - cat.z, d = Math.hypot(dx, dz);
+  const step = Math.min(d, speed * dt);
+  if (d > 1e-3) { cat.x += dx / d * step; cat.z += dz / d * step; cat.heading = Math.atan2(dx, dz); }
+  cat.speed = step / dt;
+  return d;
+}
+function catPrey() {
+  // only birds out on the open floor, never among the pots
+  let best = null, bd = 1e9;
+  for (const b of birds) {
+    if (b.dead || b.z < -2.5 || b.z > DAD_Z - .5) continue;
+    const d = Math.hypot(b.x - cat.x, b.z - cat.z);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+function catSnatch(b) {
+  birds = birds.filter(x => x !== b);
+  cat.carried = b;
+  b.mesh.position.set(0, 0, 0); b.mesh.rotation.set(0, Math.PI / 2, 0); b.mesh.scale.setScalar(.8);
+  cat.mouth.add(b.mesh);
+  feathers(b.x, 1, b.z, 6);
+  sfx.meow(); sfx.chirp();
+  mum.shock = .9; mum.hopV = 5;
+  dad.tiltZv += 6;
+  combo = 0;
+  cat.mode = 'carry'; cat.prey = null;
+  if (!birds.length && state === 'play') {
+    toast('The cat has a cockatiel. Father takes another.');
+    ready();
+  } else toast('The cat has a cockatiel.');
+}
+function updateCat(dt) {
+  if (cat.mode === 'away') {
+    if (state === 'play') { cat.timer -= dt; if (cat.timer <= 0) catEnter(); }
+    return;
+  }
+  cat.t += dt;
+  const exitX = cat.side * (FIELD_X + 3);
+  if (cat.mode === 'prowl') {
+    // slink in over the rail and creep along it, watching
+    const tx = cat.side * 7.5, tz = 1 + Math.sin(cat.t * .7) * 4 + 2;
+    catMoveTo(tx, tz, 3.2, dt);
+    const p = state === 'play' ? catPrey() : null;
+    if (p && Math.hypot(p.x - cat.x, p.z - cat.z) < 8) { cat.prey = p; cat.mode = 'chase'; cat.t = 0; }
+    else if (cat.t > 9 || state !== 'play') cat.mode = 'leave';
+  } else if (cat.mode === 'chase') {
+    const p = cat.prey;
+    if (!p || p.dead || !birds.includes(p) || state !== 'play' || cat.t > 4) { cat.mode = 'leave'; cat.prey = null; }
+    else {
+      const px = p.x + p.vx * .2, pz = p.z + p.vz * .2;
+      const d = catMoveTo(clamp(px, -FIELD_X + .6, FIELD_X - .6), clamp(pz, -2.5, DAD_Z - .8), 11, dt);
+      if (d < 3) {                                   // pounce: a short leap to where the bird will be
+        const T = .35;
+        cat.leap = { t: 0, T, x0: cat.x, z0: cat.z,
+          x1: clamp(p.x + p.vx * T, -FIELD_X + .6, FIELD_X - .6), z1: clamp(p.z + p.vz * T, -2.5, DAD_Z - .8) };
+        cat.heading = Math.atan2(cat.leap.x1 - cat.x, cat.leap.z1 - cat.z);
+        cat.mode = 'pounce';
+      }
+    }
+  } else if (cat.mode === 'pounce') {
+    const L = cat.leap; L.t += dt;
+    const k = Math.min(1, L.t / L.T);
+    cat.x = lerp(L.x0, L.x1, k); cat.z = lerp(L.z0, L.z1, k); cat.y = Math.sin(k * Math.PI) * 1.1;
+    const p = cat.prey;
+    if (p && birds.includes(p) && Math.hypot(p.x - cat.x, p.z - cat.z) < 1.3 && state === 'play') { cat.y = 0; catSnatch(p); }
+    else if (k >= 1) { cat.y = 0; cat.mode = 'chase'; }
+  } else if (cat.mode === 'carry' || cat.mode === 'leave') {
+    // off over the nearest rail
+    cat.side = cat.x < 0 ? -1 : 1;
+    const d = catMoveTo(cat.side * (FIELD_X + 3), cat.z, cat.mode === 'carry' ? 9 : 7, dt);
+    const overRail = Math.abs(Math.abs(cat.x) - (FIELD_X + .25));
+    cat.y = overRail < 1 ? Math.cos(overRail * Math.PI / 2) * .7 : 0;
+    if (d < .1) {
+      if (cat.carried) { removeBird(cat.carried); cat.carried = null; }
+      cat.mode = 'away'; cat.group.visible = false;
+      cat.timer = 16 + Math.random() * 16;
+    }
+  }
+  if (cat.mode === 'prowl' || cat.mode === 'chase') {           // hop the rail on the way in, too
+    const overRail = Math.abs(Math.abs(cat.x) - (FIELD_X + .25));
+    cat.y = overRail < 1 ? Math.cos(overRail * Math.PI / 2) * .7 : 0;
+  }
+}
+function drawCat(dt) {
+  if (!cat.group.visible) return;
+  cat.group.position.set(cat.x, cat.y, cat.z);
+  cat.body.rotation.y = cat.heading;
+  cat.neck.rotation.y = clamp(-cat.heading * .8, -1.3, 1.3);   // keep that face towards us
+  const running = cat.mode !== 'pounce' && cat.speed > .5;
+  cat.phase += dt * (cat.speed * 2.2 + 1);
+  const s = Math.sin(cat.phase);
+  const amp = running ? Math.min(1, cat.speed / 6) * .9 : 0;
+  cat.legs[0].rotation.x = s * amp;  cat.legs[3].rotation.x = s * amp;
+  cat.legs[1].rotation.x = -s * amp; cat.legs[2].rotation.x = -s * amp;
+  if (cat.mode === 'pounce') { cat.legs[0].rotation.x = cat.legs[1].rotation.x = -1; cat.legs[2].rotation.x = cat.legs[3].rotation.x = 1; }
+  // prowling: low to the ground; running: a bounce
+  cat.body.position.y = cat.mode === 'prowl' ? -.12 : (running ? Math.abs(Math.cos(cat.phase)) * .08 : 0);
+  cat.tail.rotation.z = Math.sin(t * (cat.mode === 'prowl' ? 3 : 8)) * .5;
+  if (cat.carried) {
+    const b = cat.carried;
+    b.flap += dt * 40;
+    b.wings[0].rotation.z = Math.sin(b.flap) * 1.1; b.wings[1].rotation.z = -Math.sin(b.flap) * 1.1;
+    if (Math.random() < .08) feathers(cat.x, .9, cat.z, 1);
+  }
+}
+
+/* =====================================================================
    Main loop
    ===================================================================== */
 const clock = new THREE.Clock();
@@ -1012,6 +1208,9 @@ function frame() {
       if (d.z > LOST_Z || d.caught) { scene.remove(d.sprite); d.gone = true; }
     }
     drops = drops.filter(d => !d.gone);
+
+    // --- the kitten
+    updateCat(dt);
 
     // --- mother
     mum.shock = Math.max(0, mum.shock - dt);
@@ -1095,6 +1294,7 @@ function frame() {
   mum.bang.visible = mum.shock > 0;
   mum.bang.scale.setScalar(.8 + mum.shock * .3);
 
+  drawCat(dt);
   updateParts(dt);
 
   // power HUD
