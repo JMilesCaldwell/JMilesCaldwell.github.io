@@ -25,6 +25,18 @@
   #hud b { font-weight:600; font-variant-numeric:tabular-nums; margin-left:4px; }
   #hud button { font:inherit; color:inherit; background:none; border:1px solid var(--line);
     border-radius:3px; padding:3px 9px; cursor:pointer; }
+  #hud2 { position:fixed; top:12px; left:50%; transform:translateX(-50%); display:flex; gap:22px; align-items:center;
+    padding:9px 18px; background:rgba(255,255,255,.88); border:1px solid var(--line); border-radius:4px;
+    box-shadow:0 1px 6px rgba(0,0,0,.05); font-size:13px; font-weight:300; white-space:nowrap; z-index:5; }
+  #hud2 b { font-weight:600; font-variant-numeric:tabular-nums; margin-left:4px; }
+  .paintbar { display:flex; align-items:center; gap:8px; }
+  .paintbar i { display:block; width:90px; height:7px; border:1px solid var(--line); border-radius:4px; overflow:hidden; background:#f3f3f3; }
+  .paintbar em { display:block; height:100%; width:100%; background:#2a5db0; transition:width .1s; }
+  #rooms { position:fixed; right:14px; bottom:12px; background:rgba(255,255,255,.88); border:1px solid var(--line);
+    border-radius:4px; padding:8px 12px; font-size:12px; z-index:5; min-width:160px; }
+  #rooms div { display:flex; justify-content:space-between; gap:16px; line-height:1.7; }
+  #rooms div span { color:#7a8a8a; font-variant-numeric:tabular-nums; }
+  #rooms div.ok { color:#2a5db0; }
   #powers { position:fixed; top:60px; left:50%; transform:translateX(-50%); display:flex; gap:8px; z-index:5; }
   .pw { font-size:12px; padding:4px 10px; background:rgba(255,255,255,.88); border:1px solid var(--line);
     border-radius:3px; position:relative; overflow:hidden; }
@@ -51,7 +63,9 @@
     background:rgba(255,255,255,.85); border:1px solid var(--line); border-radius:3px; padding:5px 10px; z-index:5; }
 
   @media (max-width:560px) {
-    #hud { gap:12px; font-size:12px; padding:7px 12px; }
+    #hud, #hud2 { gap:12px; font-size:12px; padding:7px 12px; }
+    .paintbar i { width:56px; }
+    #rooms { font-size:11px; min-width:130px; padding:6px 9px; }
     .card { padding:26px 24px; }
   }
 </style>
@@ -68,6 +82,13 @@
   <button id="mute" title="Sound on/off">Sound</button>
 </div>
 <div id="powers"></div>
+<div id="hud2" style="display:none">
+  <span>Time<b id="htime">2:30</b></span>
+  <span class="paintbar">Paint<i><em id="hpaint"></em></i></span>
+  <span>Blue<b id="hblue">0%</b></span>
+  <span>Score<b id="hscore">0</b></span>
+</div>
+<div id="rooms" style="display:none"></div>
 <div id="toast"></div>
 
 <div id="overlay">
@@ -138,6 +159,7 @@ Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, n
 sun.shadow.bias = -0.0008;
 scene.add(sun);
 
+let houseCam = null;   // level 2's camera, registered once it exists
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h);
@@ -153,6 +175,7 @@ function resize() {
   scene.fog.near = 45 * k; scene.fog.far = 90 * k;
   camera.lookAt(CAM_TARGET);
   camera.updateProjectionMatrix();
+  if (houseCam) { houseCam.aspect = camera.aspect; houseCam.updateProjectionMatrix(); }
 }
 window.addEventListener('resize', resize);
 resize();
@@ -362,7 +385,7 @@ function makeHead(url, aspect, skin, backColour) {
    Father: a bobblehead in the beige zip cardigan
    ===================================================================== */
 const skinMat = new THREE.MeshStandardMaterial({ color: '#e7bba0', roughness: .7 });
-function makeDad() {
+function makeDad(parent = scene) {
   const g = new THREE.Group();
   const navy = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: .8 });
   const knit = new THREE.MeshStandardMaterial({ map: knitTex, roughness: .95 });
@@ -405,7 +428,7 @@ function makeDad() {
     const tuft = new THREE.Mesh(new THREE.SphereGeometry(.2, 12, 10), hair);
     tuft.scale.set(.6, 1.1, 1.2); tuft.position.set(s * .74, .98, -.22); neck.add(tuft);
   }
-  scene.add(g);
+  parent.add(g);
   return { group: g, neck, arms, x: 0, vx: 0, target: 0, tiltZ: 0, tiltZv: 0, tiltX: 0, tiltXv: 0, scale: 1, throwT: 0 };
 }
 const dad = makeDad();
@@ -414,7 +437,7 @@ dad.group.position.set(0, 0, DAD_Z + .35);
 /* =====================================================================
    Mother: runs back and forth behind the pots, shocked
    ===================================================================== */
-function makeMum() {
+function makeMum(parent = scene) {
   const g = new THREE.Group();
   const body = new THREE.Group(); g.add(body);
   const blouse = new THREE.MeshStandardMaterial({ map: stripeTex, roughness: .9 });
@@ -462,7 +485,7 @@ function makeMum() {
     }), transparent: true, depthTest: false
   }));
   bang.scale.set(.8, .8, 1); bang.position.set(.55, 3.55, 0); bang.visible = false; g.add(bang);
-  scene.add(g);
+  parent.add(g);
   return { group: g, body, legs, arms, neck, head, bang, x: 0, dir: 1, target: 6, phase: 0, shock: 0, hop: 0, hopV: 0, throwT: 0 };
 }
 const mum = makeMum();
@@ -771,6 +794,7 @@ const sfx = {
   wall() { tone('sine', 900, 600, .04, .05); },
   power() { [523, 659, 784, 1046].forEach((n, i) => tone('square', n, n, .09, .05, i * .07)); },
   lose() { tone('sine', 700, 140, .7, .2); },
+  done() { tone('sine', 1320, 1760, .09, .07); tone('sine', 1760, 1760, .12, .05, .07); },
   meow() {
     // a small kitten mew: a sawtooth sliding up then down through a vowel-ish filter
     const a = ac(), t0 = a.currentTime;
@@ -794,6 +818,7 @@ $('mute').addEventListener('click', e => { e.stopPropagation(); setMuted(!muted)
 /* =====================================================================
    Game state
    ===================================================================== */
+let mode = 'pots';            // pots | paint
 let state = 'title';         // title | ready | play | paused | clear | over
 let level = 1, score = 0, lives = 3, combo = 0;
 let best = +localStorage.getItem('kp-best') || 0;
@@ -837,6 +862,9 @@ function launch() {
   state = 'play';
 }
 function newGame() {
+  mode = 'pots';
+  $('hud').style.display = ''; $('powers').style.display = '';
+  $('hud2').style.display = 'none'; $('rooms').style.display = 'none';
   catReset();
   level = 1; score = 0; lives = 3; combo = 0;
   for (const d of drops) scene.remove(d.sprite); drops = [];
@@ -874,8 +902,8 @@ function breakPot(p, b) {
     for (const bb of birds) removeBird(bb); birds = [];
     best = Math.max(best, score); localStorage.setItem('kp-best', best);
     setTimeout(() => overlay(
-      `<h1>Level ${level} cleared</h1><div class="meta">55 of 55 pots</div><p>Score ${score}. Mother has stopped running for the moment. More stoneware is being brought in.</p>`,
-      'Next level', nextLevel), 900);
+      `<h1>Level 1 cleared</h1><div class="meta">55 of 55 pots</div><p>Score ${score}. Mother has stopped running. She has found a roller and a great deal of blue paint.</p>`,
+      'Level 2', startPaint), 900);
   }
 }
 
@@ -936,11 +964,22 @@ function pointerX(e) {
   groundPlane.constant = -1.6;
   if (ray.ray.intersectPlane(groundPlane, hit)) dad.target = clamp(hit.x, -FIELD_X + 1, FIELD_X - 1);
 }
-renderer.domElement.addEventListener('pointermove', pointerX);
+function pointerHouse(e) {
+  ndc.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, H.camera);
+  groundPlane.constant = 0;
+  if (ray.ray.intersectPlane(groundPlane, hit)) { H.input.x = hit.x; H.input.z = hit.z; }
+}
+renderer.domElement.addEventListener('pointermove', e => { if (mode === 'paint') pointerHouse(e); else pointerX(e); });
 renderer.domElement.addEventListener('pointerdown', e => {
-  ac(); pointerX(e);
+  ac();
+  if (mode === 'paint') { pointerHouse(e); H.input.active = true; renderer.domElement.setPointerCapture?.(e.pointerId); return; }
+  pointerX(e);
   if (state === 'ready') launch();
 });
+const stopWalk = () => { H.input.active = false; };
+renderer.domElement.addEventListener('pointerup', stopWalk);
+renderer.domElement.addEventListener('pointercancel', stopWalk);
 window.addEventListener('keydown', e => {
   keys[e.key] = true;
   if (e.key === ' ' || e.key === 'Enter') {
@@ -954,12 +993,14 @@ window.addEventListener('keyup', e => { keys[e.key] = false; });
 let pausedFrom = null;
 function togglePause() {
   if (state === 'paused') { state = pausedFrom; hideOverlay(); }
-  else if (state === 'play' || state === 'ready') {
-    pausedFrom = state; state = 'paused';
-    overlay('<h1>Paused</h1><div class="meta">Nobody move</div><p>The cockatiels hold their position.</p>', 'Continue', togglePause);
+  else if (state === 'play' || state === 'ready' || state === 'paint') {
+    pausedFrom = state; state = 'paused'; H.input.active = false;
+    overlay(mode === 'paint'
+      ? '<h1>Paused</h1><div class="meta">Lid on the tin</div><p>The paint will keep.</p>'
+      : '<h1>Paused</h1><div class="meta">Nobody move</div><p>The cockatiels hold their position.</p>', 'Continue', togglePause);
   }
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'play' || state === 'paint')) togglePause(); });
 $('go').onclick = e => { e.stopPropagation(); ac(); newGame(); };
 
 /* =====================================================================
@@ -1146,6 +1187,659 @@ function drawCat(dt) {
 }
 
 /* =====================================================================
+   LEVEL 2 · BLUE
+   A cut-away dollhouse. Mother walks it with a floor roller; anything
+   she brushes past turns a shade of blue, floors take her trail. Paint
+   runs out (refill at a tin) and father wanders about in the way.
+   Everything for this level hangs off H so it stays out of the pot game.
+   ===================================================================== */
+const HOUSE_TIME = 150;         // seconds on the clock (tuned against an autopilot run)
+const PAINT_MAX = 100;
+const REACH = 1.0;              // mother's centre to a surface, for painting
+const WALL_REACH = 1.5;         // walls: she stretches the pole over the furniture
+const ROLLER_R = 1.3;           // floor stroke radius
+const FLOOR_DONE = .93;         // a floor this covered counts as finished
+const BLUES = ['#1d3f8f', '#2a5db0', '#3e7bd1', '#6aa3dc', '#9cc3e8', '#1a2c57', '#3d8fb5', '#7aaed6', '#b8d6ef', '#24508f', '#5b8fc9', '#4f6fb3'];
+
+const H = {
+  scene: new THREE.Scene(),
+  camera: new THREE.PerspectiveCamera(45, 1, .1, 200),
+  things: [], floors: [], solids: [], tins: [],
+  time: HOUSE_TIME, paint: PAINT_MAX, built: false,
+  input: { active: false, x: 0, z: 0 },
+  mx: 0, mz: 5, vx: 0, vz: 0, heading: Math.PI, stun: 0, bumpCd: 0,
+  splats: [], tick: 0, lastWarn: 0, remaining: 0,
+};
+H.scene.background = new THREE.Color('#e4e8e6');
+H.scene.add(new THREE.HemisphereLight('#ffffff', '#9aa79a', 1.1));
+{
+  const s = new THREE.DirectionalLight('#fff6e8', 1.7);
+  s.position.set(-10, 24, 14); s.castShadow = true;
+  s.shadow.mapSize.set(2048, 2048);
+  Object.assign(s.shadow.camera, { left: -16, right: 16, top: 14, bottom: -14, near: 1, far: 70 });
+  s.shadow.bias = -0.0008;
+  H.scene.add(s);
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(90, 70), new THREE.MeshStandardMaterial({ color: '#9db682', roughness: 1 }));
+  grass.rotation.x = -Math.PI / 2; grass.position.y = -.02; grass.receiveShadow = true;
+  H.scene.add(grass);
+}
+
+const ROOMS = [
+  { key: 'living',   name: 'Living room', x0: -12, x1: 3,  z0: -8, z1: 0, floor: 'wood' },
+  { key: 'kitchen',  name: 'Kitchen',     x0: 3,   x1: 12, z0: -8, z1: 0, floor: 'tile' },
+  { key: 'bedroom',  name: 'Bedroom',     x0: -12, x1: -3, z0: 0,  z1: 8, floor: 'carpet' },
+  { key: 'bathroom', name: 'Bathroom',    x0: -3,  x1: 3,  z0: 0,  z1: 8, floor: 'smalltile' },
+  { key: 'hall',     name: 'Hall',        x0: 3,   x1: 12, z0: 0,  z1: 8, floor: 'wood' },
+];
+function roomAt(x, z) { return ROOMS.find(r => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1); }
+
+// Doors and the walking graph (father uses it; so does the test autopilot)
+const NODES = {
+  living: [-4.5, -2.5], kitchen: [5.2, -1.6], bedroom: [-7.6, 2.6], bathroom: [0, 3.8], hall: [7.0, 3.0],
+  dLB: [-7.5, 0], dLBa: [0, 0], dLK: [3, -4], dKH: [7.5, 0], dBaH: [3, 4],
+};
+const EDGES = [['living', 'dLB'], ['dLB', 'bedroom'], ['living', 'dLBa'], ['dLBa', 'bathroom'], ['living', 'dLK'], ['dLK', 'kitchen'],
+               ['kitchen', 'dKH'], ['dKH', 'hall'], ['bathroom', 'dBaH'], ['dBaH', 'hall']];
+function route(from, to) {               // BFS over NODES
+  const prev = { [from]: null }, q = [from];
+  while (q.length) {
+    const n = q.shift(); if (n === to) break;
+    for (const [a, b] of EDGES) for (const [u, v] of [[a, b], [b, a]]) if (u === n && !(v in prev)) { prev[v] = n; q.push(v); }
+  }
+  const path = []; for (let n = to; n; n = prev[n]) path.unshift(n);
+  return path;
+}
+H.route = route; H.roomAt = roomAt; H.NODES = NODES;
+houseCam = H.camera; resize();
+
+const hmat = c => new THREE.MeshStandardMaterial({ color: c, roughness: .75 });
+const BX = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const CY = (r, h, r2 = r) => new THREE.CylinderGeometry(r, r2, h, 18);
+let blueIdx = 0;
+
+function thing(name, room, x, z, w, d, solid = true, kind = 'obj') {
+  const g = new THREE.Group(); g.position.set(x, 0, z); H.scene.add(g);
+  const t = { kind, name, room, g, box: { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 },
+              meshes: [], p: 0, done: false, solid, cost: 1 };
+  H.things.push(t);
+  if (solid) H.solids.push(t.box);
+  return t;
+}
+function part(t, geo, colour, x, y, z) {
+  const m = new THREE.Mesh(geo, hmat(colour));
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true;
+  t.g.add(m);
+  t.meshes.push({ m, from: new THREE.Color(colour), to: new THREE.Color(BLUES[blueIdx++ % BLUES.length]) });
+  return m;
+}
+
+/* ---------------- floors: canvas textures that take the roller trail */
+const PX = 24;          // canvas pixels per world unit
+const CELL = .5;        // coverage grid
+function drawFloorBase(g, w, h, kind, r) {
+  if (kind === 'wood') {
+    g.fillStyle = '#c99a63'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += PX * .5) {
+      g.fillStyle = `rgba(${120 + r() * 40},${80 + r() * 20},40,.18)`; g.fillRect(0, y, w, PX * .5);
+      g.fillStyle = 'rgba(70,45,20,.35)'; g.fillRect(0, y, w, 1);
+      const cut = r() * w; g.fillRect(cut, y, 1, PX * .5);
+    }
+  } else if (kind === 'tile') {
+    for (let y = 0; y < h; y += PX * .5) for (let x = 0; x < w; x += PX * .5) {
+      g.fillStyle = ((x + y) / (PX * .5)) % 2 ? '#e9e2d0' : '#8a7f72'; g.fillRect(x, y, PX * .5, PX * .5);
+    }
+  } else if (kind === 'smalltile') {
+    g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#c9c9c2';
+    for (let y = 0; y < h; y += PX / 3) g.fillRect(0, y, w, 1);
+    for (let x = 0; x < w; x += PX / 3) g.fillRect(x, 0, 1, h);
+  } else {
+    g.fillStyle = '#b59b78'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < w * h / 30; i++) { g.fillStyle = r() < .5 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.07)'; g.fillRect(r() * w, r() * h, 2, 2); }
+  }
+}
+function buildFloors() {
+  const r = rngFrom(5);
+  for (const R of ROOMS) {
+    const w = R.x1 - R.x0, d = R.z1 - R.z0;
+    const c = document.createElement('canvas'); c.width = w * PX; c.height = d * PX;
+    const g = c.getContext('2d');
+    drawFloorBase(g, c.width, c.height, R.floor, r);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: tex, roughness: .85 }));
+    m.rotation.x = -Math.PI / 2; m.position.set((R.x0 + R.x1) / 2, .01, (R.z0 + R.z1) / 2); m.receiveShadow = true;
+    H.scene.add(m);
+    const cols = Math.round(w / CELL), rows = Math.round(d / CELL);
+    H.floors.push({ R, w, d, c, g, tex, cols, rows, cells: new Uint8Array(cols * rows), need: null,
+                    needCount: 0, painted: 0, done: false, tint: BLUES[(ROOMS.indexOf(R) * 5 + 2) % BLUES.length], dirty: false });
+  }
+}
+function floorNeeds() {
+  // Only floor the roller can actually reach counts. Flood-fill every spot
+  // mother can stand on (from the hall), then mark the cells within roller reach.
+  const S = .25, X0 = -12, Z0 = -8, NX = 96, NZ = 64;
+  const free = (x, z) => H.solids.every(b => boxDist(x, z, b) >= .42);
+  const seen = new Uint8Array(NX * NZ), stand = [];
+  const q = [[Math.round((7 - X0) / S), Math.round((5.2 - Z0) / S)]];
+  seen[q[0][1] * NX + q[0][0]] = 1;
+  while (q.length) {
+    const [i, j] = q.pop(); stand.push([X0 + i * S, Z0 + j * S]);
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di, b = j + dj;
+      if (a < 0 || b < 0 || a >= NX || b >= NZ || seen[b * NX + a]) continue;
+      seen[b * NX + a] = 1;
+      if (free(X0 + a * S, Z0 + b * S)) q.push([a, b]);
+    }
+  }
+  const rr = (ROLLER_R * .9) ** 2;
+  for (const F of H.floors) {
+    F.need = new Uint8Array(F.cols * F.rows); F.needCount = 0;
+    for (const [sx, sz] of stand) {
+      if (sx < F.R.x0 - ROLLER_R || sx > F.R.x1 + ROLLER_R || sz < F.R.z0 - ROLLER_R || sz > F.R.z1 + ROLLER_R) continue;
+      const i0 = Math.max(0, Math.floor((sx - ROLLER_R - F.R.x0) / CELL)), i1 = Math.min(F.cols - 1, Math.floor((sx + ROLLER_R - F.R.x0) / CELL));
+      const j0 = Math.max(0, Math.floor((sz - ROLLER_R - F.R.z0) / CELL)), j1 = Math.min(F.rows - 1, Math.floor((sz + ROLLER_R - F.R.z0) / CELL));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const k = j * F.cols + i; if (F.need[k]) continue;
+        const cx = F.R.x0 + (i + .5) * CELL, cz = F.R.z0 + (j + .5) * CELL;
+        if ((cx - sx) ** 2 + (cz - sz) ** 2 <= rr) { F.need[k] = 1; F.needCount++; }
+      }
+    }
+  }
+  H.stand = stand;
+}
+
+/* ---------------- walls: split into short pieces so each paints locally */
+const WALL_H = 1.35, WALL_LOW = .45, WALL_T = .2, WALL_COLOUR = '#efe4cf';
+function wall(x1, z1, x2, z2, h = WALL_H) {
+  const len = Math.hypot(x2 - x1, z2 - z1), n = Math.ceil(len / 4.2);
+  for (let k = 0; k < n; k++) {
+    const ax = lerp(x1, x2, k / n), az = lerp(z1, z2, k / n), bx = lerp(x1, x2, (k + 1) / n), bz = lerp(z1, z2, (k + 1) / n);
+    const cx = (ax + bx) / 2, cz = (az + bz) / 2, horiz = z1 === z2;
+    const w = horiz ? Math.abs(bx - ax) : WALL_T, d = horiz ? WALL_T : Math.abs(bz - az);
+    const side = horiz ? [[0, .4], [0, -.4]] : [[.4, 0], [-.4, 0]];
+    const R = side.map(([ox, oz]) => roomAt(cx + ox, cz + oz)).find(Boolean);
+    const t = thing('Wall', R ? R.key : 'hall', cx, cz, w + (horiz ? .2 : 0), d + (horiz ? 0 : .2), true, 'wall');
+    part(t, BX(w + (horiz ? .2 : 0), h, d + (horiz ? 0 : .2)), WALL_COLOUR, 0, h / 2, 0);
+  }
+}
+function buildWalls() {
+  wall(-12, -8, 12, -8);                                          // north
+  wall(-12, -8, -12, 8); wall(12, -8, 12, 8);                     // west, east
+  wall(-12, 8, 6.7, 8, WALL_LOW); wall(8.3, 8, 12, 8, WALL_LOW);  // south, low so we can see in
+  wall(-12, 0, -8.3, 0); wall(-6.7, 0, -.8, 0); wall(.8, 0, 6.7, 0); wall(8.3, 0, 12, 0);
+  wall(3, -8, 3, -4.8); wall(3, -3.2, 3, 0);
+  wall(3, 0, 3, 3.2); wall(3, 4.8, 3, 8);
+  wall(-3, 0, -3, 8);
+}
+
+/* ---------------- furniture: generic house, original colours */
+function chair(room, x, z, backDz, colour) {
+  const t = thing('Chair', room, x, z, .5, .5);
+  part(t, BX(.5, .06, .5), colour, 0, .45, 0);
+  part(t, BX(.5, .5, .06), colour, 0, .72, backDz);
+  for (const [lx, lz] of [[-.2, -.2], [.2, -.2], [-.2, .2], [.2, .2]]) part(t, CY(.03, .45), '#7a5a3a', lx, .22, lz);
+}
+function radiator(room, x, z, w, alongX) {
+  const t = thing('Radiator', room, x, z, alongX ? w : .14, alongX ? .14 : w);
+  part(t, alongX ? BX(w, .6, .12) : BX(.12, .6, w), '#f6f6f2', 0, .42, 0);
+}
+function buildFurniture() {
+  const r = rngFrom(17);
+  let t;
+  // Living room
+  t = thing('Sofa', 'living', -7.5, -7.25, 3.2, 1.1);
+  part(t, BX(3.2, .45, 1.1), '#7a5238', 0, .3, 0); part(t, BX(3.2, .6, .28), '#7a5238', 0, .75, -.41);
+  part(t, BX(.28, .4, 1.1), '#6a4630', -1.46, .62, 0); part(t, BX(.28, .4, 1.1), '#6a4630', 1.46, .62, 0);
+  part(t, BX(1.35, .14, .75), '#8b6045', -.72, .6, .1); part(t, BX(1.35, .14, .75), '#8b6045', .72, .6, .1);
+  t = thing('Rug', 'living', -7.5, -4.7, 4.2, 2.8, false);
+  part(t, BX(4.2, .02, 2.8), '#a53b3b', 0, .02, 0); part(t, BX(3.5, .022, 2.1), '#d7b26a', 0, .025, 0); part(t, BX(3.1, .024, 1.7), '#a53b3b', 0, .03, 0);
+  t = thing('Coffee table', 'living', -7.5, -4.9, 1.6, .9);
+  part(t, BX(1.6, .08, .9), '#b8864f', 0, .45, 0);
+  for (const [lx, lz] of [[-.7, -.35], [.7, -.35], [-.7, .35], [.7, .35]]) part(t, CY(.05, .42), '#8a5f35', lx, .21, lz);
+  part(t, CY(.12, .2), '#e8e0c8', .3, .59, 0);
+  t = thing('Armchair', 'living', -10.9, -3.4, 1.1, 1.1);
+  part(t, BX(1.1, .45, 1.1), '#c99a2e', 0, .3, 0); part(t, BX(.28, .6, 1.1), '#c99a2e', -.41, .75, 0);
+  part(t, BX(1.1, .35, .22), '#b5891f', 0, .62, -.44); part(t, BX(1.1, .35, .22), '#b5891f', 0, .62, .44);
+  t = thing('TV cabinet', 'living', -11.5, -6.2, .7, 2.2);
+  part(t, BX(.7, .55, 2.2), '#efefea', 0, .3, 0); part(t, BX(.2, .1, .4), '#333333', 0, .62, 0); part(t, BX(.08, .8, 1.5), '#151515', .02, 1.05, 0);
+  t = thing('Bookcase', 'living', -3.2, -7.65, 2.2, .5);
+  part(t, BX(2.2, 1.5, .5), '#9c6b3e', 0, .75, 0);
+  const bookCols = ['#8e2b2b', '#2f5d3a', '#d8b04a', '#6b3f7a', '#c46a2c', '#3a3a3a', '#e8e2cf'];
+  for (const y of [.33, .83, 1.28]) {
+    for (let x = -.98; x < .9;) { const bw = .1 + r() * .12; part(t, BX(bw - .01, .3 + r() * .08, .38), bookCols[Math.floor(r() * bookCols.length)], x + bw / 2, y, .07); x += bw; }
+  }
+  t = thing('Floor lamp', 'living', .9, -7.3, .5, .5);
+  part(t, CY(.22, .05), '#b08d3c', 0, .03, 0); part(t, CY(.03, 1.5), '#b08d3c', 0, .78, 0); part(t, CY(.18, .35, .3), '#f1e6c8', 0, 1.55, 0);
+  t = thing('Plant', 'living', 2.3, -1.0, .6, .6);
+  part(t, CY(.27, .45, .2), '#c0643a', 0, .22, 0);
+  part(t, new THREE.SphereGeometry(.45, 14, 10), '#3f7d3a', 0, .85, 0).scale.set(1, 1.2, 1);
+  t = thing('Basket', 'living', -1.3, -7.4, .8, .8);
+  part(t, CY(.38, .45, .32), '#c9a66b', 0, .22, 0); part(t, CY(.33, .05), '#e9dcc4', 0, .44, 0);
+  radiator('living', -4.5, -.2, 1.6, true);
+  // Kitchen
+  t = thing('Kitchen counter', 'kitchen', 7.0, -7.55, 6, .7);
+  part(t, BX(6, .85, .7), '#f2efe8', 0, .43, 0); part(t, BX(6.05, .08, .74), '#5a4030', 0, .9, 0);
+  part(t, BX(.7, .04, .45), '#a9b0b5', 1.2, .95, 0); part(t, CY(.03, .3), '#bbbbbb', 1.2, 1.08, -.2);
+  part(t, CY(.12, .25), '#d8463a', -1.8, 1.06, 0); part(t, BX(.4, .3, .25), '#3a3a3a', -.4, 1.09, -.1);
+  t = thing('Stove', 'kitchen', 10.6, -7.55, .9, .7);
+  part(t, BX(.9, .9, .7), '#d9d9d9', 0, .45, 0); part(t, BX(.9, .04, .7), '#1e1e1e', 0, .92, 0);
+  for (const [bx, bz] of [[-.2, -.15], [.2, -.15], [-.2, .15], [.2, .15]]) part(t, CY(.1, .02), '#444444', bx, .95, bz);
+  t = thing('Fridge', 'kitchen', 11.5, -5.6, .7, .8);
+  part(t, BX(.7, 1.9, .8), '#f7f7f7', 0, .95, 0); part(t, BX(.04, .5, .04), '#aaaaaa', -.37, 1.2, .25);
+  t = thing('Kitchen table', 'kitchen', 7.5, -4, 2, 1.2);
+  part(t, BX(2, .08, 1.2), '#c08a52', 0, .75, 0);
+  for (const [lx, lz] of [[-.9, -.5], [.9, -.5], [-.9, .5], [.9, .5]]) part(t, CY(.05, .72), '#8a5f35', lx, .36, lz);
+  part(t, CY(.15, .12), '#f0f0f0', 0, .85, 0);
+  chair('kitchen', 6.9, -2.95, .22, '#5f7f4f'); chair('kitchen', 8.1, -2.95, .22, '#5f7f4f');
+  chair('kitchen', 6.9, -5.05, -.22, '#5f7f4f'); chair('kitchen', 8.1, -5.05, -.22, '#5f7f4f');
+  t = thing('Bin', 'kitchen', 3.7, -7.55, .45, .45);
+  part(t, CY(.2, .6), '#8a8f94', 0, .3, 0);
+  radiator('kitchen', 11.8, -2.2, 1.4, false);
+  // Bedroom
+  t = thing('Bed', 'bedroom', -8, 6.55, 2.2, 2.7);
+  part(t, BX(2.2, .35, 2.7), '#8a5a34', 0, .2, 0); part(t, BX(2.05, .22, 2.55), '#fbfbf7', 0, .48, 0);
+  part(t, BX(2.1, .12, 1.8), '#d98aa0', 0, .62, -.35);
+  part(t, BX(.8, .14, .45), '#ffffff', -.5, .66, .95); part(t, BX(.8, .14, .45), '#ffffff', .5, .66, .95);
+  part(t, BX(2.2, .9, .12), '#7a4c2a', 0, .6, 1.3);
+  for (const nx of [-9.6, -6.4]) {
+    t = thing('Bedside table', 'bedroom', nx, 7.45, .6, .5);
+    part(t, BX(.6, .55, .5), '#9c6b3e', 0, .28, 0); part(t, CY(.12, .3, .16), '#e8d9b0', 0, .72, 0);
+  }
+  t = thing('Wardrobe', 'bedroom', -11.5, 2.4, .7, 2.2);
+  part(t, BX(.7, 1.9, 2.2), '#a37547', 0, .95, 0); part(t, BX(.72, 1.7, .03), '#6d4b2c', 0, .95, 0);
+  t = thing('Dresser', 'bedroom', -3.45, 3.2, .6, 1.4);
+  part(t, BX(.6, .85, 1.4), '#e8e2d4', 0, .43, 0); part(t, BX(.05, .6, .8), '#c4d6dc', .2, 1.15, 0);
+  t = thing('Rug', 'bedroom', -8, 3.4, 2.8, 1.8, false);
+  part(t, BX(2.8, .02, 1.8), '#8c7a5b', 0, .02, 0);
+  chair('bedroom', -4.4, 6.6, .22, '#d8c8a8');
+  // Bathroom
+  t = thing('Bath', 'bathroom', -1.55, 7.3, 2.7, 1.1);
+  part(t, BX(2.7, .6, 1.1), '#fafafa', 0, .3, 0); part(t, BX(2.4, .02, .8), '#e6e6e2', 0, .61, 0); part(t, CY(.03, .25), '#bbbbbb', -1.2, .75, 0);
+  t = thing('Toilet', 'bathroom', 2.45, 7.3, .5, .7);
+  part(t, CY(.2, .4, .16), '#fafafa', 0, .2, -.05); part(t, CY(.24, .06), '#efefef', 0, .43, -.08); part(t, BX(.45, .5, .18), '#fafafa', 0, .6, .26);
+  t = thing('Washbasin', 'bathroom', -2.55, 3.0, .6, 1.0);
+  part(t, BX(.6, .75, 1.0), '#d2b48c', 0, .38, 0); part(t, BX(.55, .12, .8), '#fafafa', 0, .81, 0); part(t, BX(.04, .7, .7), '#c9dbe2', -.27, 1.45, 0);
+  t = thing('Towel rail', 'bathroom', 2.75, 2.2, .3, 1.0);
+  part(t, BX(.06, 1.0, .8), '#dcdcdc', .06, .7, 0); part(t, BX(.1, .6, .6), '#d4554a', -.03, .78, 0);
+  t = thing('Laundry basket', 'bathroom', 1.0, 7.4, .55, .55);
+  part(t, CY(.25, .55, .22), '#e0cfa8', 0, .28, 0);
+  t = thing('Bath mat', 'bathroom', -1.5, 6.25, 1.2, .6, false);
+  part(t, BX(1.2, .02, .6), '#7fbf7f', 0, .02, 0);
+  // Hall
+  t = thing('Front door', 'hall', 7.5, 8.0, 1.6, .22);
+  part(t, BX(1.6, 1.7, .22), '#efe9dd', 0, .85, 0); part(t, BX(1.3, 1.55, .26), '#7a3b2a', 0, .8, 0);
+  part(t, new THREE.SphereGeometry(.05, 8, 6), '#c9a227', .5, .8, -.15);
+  t = thing('Coat stand', 'hall', 11.35, 7.35, .6, .6);
+  part(t, CY(.25, .04), '#6d4b2c', 0, .02, 0); part(t, CY(.04, 1.8), '#6d4b2c', 0, .9, 0);
+  part(t, new THREE.SphereGeometry(.22, 10, 8), '#a0522d', .14, 1.3, 0).scale.set(1, 1.8, .8);
+  part(t, new THREE.SphereGeometry(.22, 10, 8), '#556b2f', -.12, 1.35, .08).scale.set(1, 1.7, .8);
+  part(t, CY(.17, .12, .2), '#333333', 0, 1.86, 0);
+  t = thing('Shoe cabinet', 'hall', 11.6, 3.0, .5, 1.4);
+  part(t, BX(.5, .8, 1.4), '#efefea', 0, .4, 0);
+  part(t, BX(.3, .1, .14), '#3a2a20', 0, .86, -.3); part(t, BX(.3, .1, .14), '#c23b22', 0, .86, .3);
+  t = thing('Umbrella stand', 'hall', 9.3, 7.5, .4, .4);
+  part(t, CY(.17, .55), '#5b5b5b', 0, .28, 0); part(t, CY(.04, .9), '#b22222', .05, .7, 0);
+  t = thing('Side table', 'hall', 4.0, 7.4, .9, .5);
+  part(t, BX(.9, .06, .5), '#b8864f', 0, .75, 0);
+  for (const lx of [-.38, .38]) part(t, BX(.06, .72, .4), '#8a5f35', lx, .36, 0);
+  part(t, CY(.1, .3, .07), '#e0c040', 0, .93, 0);
+  t = thing('Bench', 'hall', 5.3, .45, 1.8, .5);
+  part(t, BX(1.8, .1, .5), '#9c6b3e', 0, .45, 0); part(t, BX(1.7, .4, .45), '#7a5230', 0, .2, 0);
+  radiator('hall', 10.2, .2, 1.4, true);
+}
+
+/* ---------------- paint tins: already blue, refill here */
+function tin(x, z) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); H.scene.add(g);
+  const body = new THREE.Mesh(CY(.42, .65), hmat('#2a5db0')); body.position.y = .33; body.castShadow = true; g.add(body);
+  const label = new THREE.Mesh(CY(.425, .3), hmat('#f2f2ee')); label.position.y = .35; g.add(label);
+  const lid = new THREE.Mesh(CY(.44, .05), hmat('#1d3f8f')); lid.position.y = .68; g.add(lid);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.9, 1.15, 40), new THREE.MeshBasicMaterial({ color: '#3e7bd1', transparent: true, opacity: .45 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = .03; g.add(ring);
+  const box = { x0: x - .42, x1: x + .42, z0: z - .42, z1: z + .42 };
+  H.solids.push(box);
+  H.tins.push({ x, z, g, ring });
+}
+
+/* ---------------- characters */
+function buildHouseCast() {
+  H.mum = makeMum(H.scene);
+  H.mum.group.scale.setScalar(1);
+  // the floor roller on a pole, pushed ahead of her
+  const roller = new THREE.Group();
+  const pole = new THREE.Mesh(CY(.025, 1.3), hmat('#c8a46a'));
+  pole.position.set(0, .62, .62); pole.rotation.x = .78; roller.add(pole);
+  const head = new THREE.Mesh(CY(.12, .75), hmat('#2a5db0'));
+  head.rotation.z = Math.PI / 2; head.position.set(0, .13, 1.08); head.castShadow = true; roller.add(head);
+  H.mum.body.add(roller);
+  H.roller = head;
+  H.dad = makeDad(H.scene);
+  H.dad.group.scale.setScalar(.95);
+  H.dad.knit = null;
+  H.dad.group.traverse(o => { if (o.material && o.material.map === knitTex && !H.dad.knit) H.dad.knit = o.material; });
+  // his own copy of the knit so turning it blue doesn't touch the pot-game father
+  if (H.dad.knit) {
+    const own = H.dad.knit.clone();
+    H.dad.group.traverse(o => { if (o.material === H.dad.knit) o.material = own; });
+    H.dad.knit = own;
+  }
+  H.dad.path = []; H.dad.wait = 2; H.dad.px = NODES.kitchen[0]; H.dad.pz = NODES.kitchen[1]; H.dad.node = 'kitchen'; H.dad.heading = 0;
+}
+function buildHouse() {
+  if (H.built) return;
+  buildFloors(); buildWalls(); buildFurniture();
+  tin(9.2, 4.6); tin(-.6, -5.4);
+  for (const t of H.things) {
+    const b = new THREE.Box3().setFromObject(t.g);
+    const w = t.box.x1 - t.box.x0, d = t.box.z1 - t.box.z0, h = b.max.y;
+    t.cost = clamp(.35 + (w + d) * h * .32 + w * d * .1, .35, 3) * (t.kind === 'wall' ? .6 : 1);
+  }
+  floorNeeds();
+  buildHouseCast();
+  H.built = true;
+}
+
+/* ---------------- reset between plays */
+function resetHouse() {
+  buildHouse();
+  for (const t of H.things) { t.p = 0; t.done = false; for (const M of t.meshes) { M.m.material.color.copy(M.from); M.m.material.emissive.set('#000'); } }
+  const r = rngFrom(5);
+  for (const F of H.floors) {
+    F.cells.fill(0); F.painted = 0; F.done = false;
+    drawFloorBase(F.g, F.c.width, F.c.height, F.R.floor, r); F.tex.needsUpdate = true;
+  }
+  H.time = HOUSE_TIME; H.paint = PAINT_MAX; H.mx = 7; H.mz = 5.2; H.vx = H.vz = 0; H.heading = Math.PI; H.stun = 0; H.bumpCd = 0;
+  H.input.active = false; H.lastWarn = 0;
+  H.dad.px = NODES.kitchen[0]; H.dad.pz = NODES.kitchen[1]; H.dad.node = 'kitchen'; H.dad.path = []; H.dad.wait = 2;
+  if (H.dad.knit) H.dad.knit.color.set('#ffffff');
+  for (const s of H.splats) H.scene.remove(s.m); H.splats = [];
+  houseHud();
+}
+
+/* ---------------- collisions */
+function pushOutOfBox(px, pz, r, b) {
+  const cx = clamp(px, b.x0, b.x1), cz = clamp(pz, b.z0, b.z1);
+  const dx = px - cx, dz = pz - cz, d2 = dx * dx + dz * dz;
+  if (d2 >= r * r) return null;
+  if (d2 > 1e-8) { const d = Math.sqrt(d2); return [cx + dx / d * r, cz + dz / d * r]; }
+  // centre inside the box: push out along the shallowest side
+  const opts = [[b.x0 - r, pz, px - b.x0], [b.x1 + r, pz, b.x1 - px], [px, b.z0 - r, pz - b.z0], [px, b.z1 + r, b.z1 - pz]];
+  opts.sort((a, c) => a[2] - c[2]); return [opts[0][0], opts[0][1]];
+}
+function boxDist(px, pz, b) {
+  const dx = Math.max(b.x0 - px, 0, px - b.x1), dz = Math.max(b.z0 - pz, 0, pz - b.z1);
+  return Math.hypot(dx, dz);
+}
+
+/* ---------------- painting */
+function paintFloor(px, pz) {
+  let used = 0;
+  for (const F of H.floors) {
+    if (F.done) continue;
+    const R = F.R;
+    if (px < R.x0 - ROLLER_R || px > R.x1 + ROLLER_R || pz < R.z0 - ROLLER_R || pz > R.z1 + ROLLER_R) continue;
+    const i0 = Math.max(0, Math.floor((px - ROLLER_R - R.x0) / CELL)), i1 = Math.min(F.cols - 1, Math.floor((px + ROLLER_R - R.x0) / CELL));
+    const j0 = Math.max(0, Math.floor((pz - ROLLER_R - R.z0) / CELL)), j1 = Math.min(F.rows - 1, Math.floor((pz + ROLLER_R - R.z0) / CELL));
+    let any = false;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const k = j * F.cols + i; if (F.cells[k]) continue;
+      const cx = R.x0 + (i + .5) * CELL, cz = R.z0 + (j + .5) * CELL;
+      if ((cx - px) ** 2 + (cz - pz) ** 2 > ROLLER_R * ROLLER_R) continue;
+      F.cells[k] = 1; any = true;
+      if (F.need[k]) { F.painted++; used += .08; }
+    }
+    if (any) {
+      const g = F.g, x = (px - R.x0) * PX, y = (pz - R.z0) * PX;
+      g.fillStyle = F.tint; g.beginPath(); g.arc(x, y, ROLLER_R * PX, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.06)';                       // roller streaks
+      for (let s = -2; s <= 2; s++) { g.beginPath(); g.arc(x + s * 5, y, ROLLER_R * PX * .8, 0, 7); g.fill(); }
+      F.tex.needsUpdate = true;
+      if (F.painted / F.needCount >= FLOOR_DONE) {
+        F.done = true; g.fillStyle = F.tint; g.fillRect(0, 0, F.c.width, F.c.height); F.tex.needsUpdate = true;
+        score += 150; sfx.done(); toast(`${F.R.name} floor: blue.`);
+      }
+    }
+  }
+  return used;
+}
+function paintThings(px, pz, dt) {
+  let used = 0, painting = false;
+  for (const t of H.things) {
+    if (t.done || boxDist(px, pz, t.box) > (t.kind === 'wall' ? WALL_REACH : REACH)) continue;
+    painting = true;
+    const dp = Math.min(1 - t.p, dt * 2.0 / t.cost);
+    t.p += dp; used += dp * t.cost * 2.4;
+    for (const M of t.meshes) M.m.material.color.copy(M.from).lerp(M.to, t.p);
+    if (t.p >= .999) {
+      t.done = true; t.p = 1;
+      score += t.kind === 'wall' ? 10 : 25;
+      sfx.done();
+    }
+  }
+  return [used, painting];
+}
+
+/* ---------------- splashes (blue drips while painting, a splash on a bump) */
+const splatGeo = new THREE.SphereGeometry(.06, 6, 5);
+function splat(x, y, z, n, colour = '#2a5db0', force = 1) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(splatGeo, hmat(BLUES[Math.floor(Math.random() * 6)]));
+    m.position.set(x, y, z); H.scene.add(m);
+    const a = Math.random() * 6.28, s = (1 + Math.random() * 2) * force;
+    H.splats.push({ m, vx: Math.cos(a) * s, vy: 2 + Math.random() * 3 * force, vz: Math.sin(a) * s, life: 1 });
+  }
+}
+
+/* ---------------- HUD */
+function houseHud() {
+  const total = H.things.length + H.floors.length;
+  const doneN = H.things.filter(t => t.done).length + H.floors.filter(f => f.done).length;
+  // floors count partially in the percentage, so the number moves as she walks
+  // floors weigh in by size (about one unit per 40 cells), so the number moves as she walks
+  const fw = f => f.needCount / 40;
+  const partial = H.things.reduce((s, t) => s + t.p, 0) + H.floors.reduce((s, f) => s + fw(f) * (f.done ? 1 : f.painted / (f.needCount * FLOOR_DONE)), 0);
+  const weight = H.things.length + H.floors.reduce((s, f) => s + fw(f), 0);
+  H.remaining = total - doneN;
+  const m = Math.floor(Math.max(0, H.time) / 60), s = Math.floor(Math.max(0, H.time) % 60);
+  $('htime').textContent = `${m}:${String(s).padStart(2, '0')}`;
+  $('htime').style.color = H.time < 20 ? '#b03a2e' : '';
+  $('hblue').textContent = Math.min(100, Math.floor(partial / weight * 100)) + '%';
+  $('hscore').textContent = score;
+  $('hpaint').style.width = (H.paint / PAINT_MAX * 100) + '%';
+  $('hpaint').style.background = H.paint < 15 ? '#b03a2e' : '#2a5db0';
+  $('rooms').innerHTML = ROOMS.map(R => {
+    const left = H.things.filter(t => t.room === R.key && !t.done).length + (H.floors.find(f => f.R === R).done ? 0 : 1);
+    return `<div class="${left ? '' : 'ok'}">${R.name}<span>${left ? left + ' left' : 'done'}</span></div>`;
+  }).join('');
+}
+
+/* ---------------- flow */
+function startPaint() {
+  mode = 'paint';
+  state = 'paintintro';
+  resetHouse();
+  $('hud').style.display = 'none'; $('powers').style.display = 'none';
+  $('hud2').style.display = ''; $('rooms').style.display = '';
+  overlay(`<h1>Level 2 · Blue</h1><div class="meta">One house, one roller, ${Math.floor(HOUSE_TIME / 60)}:${String(HOUSE_TIME % 60).padStart(2, '0')} on the clock</div>
+    <p>Mother has decided the house should be blue. All of it: the walls, the floors, the furniture, the bath. Anything she brushes past with the roller changes colour. The floors take her trail.</p>
+    <p>The roller runs dry. There are tins of blue in the hall and the living room. Father is somewhere in the house, and he will be in the way.</p>
+    <p class="small">Hold the mouse or a finger down to walk towards it, or use the arrow keys.</p>`, 'Begin', () => { hideOverlay(); state = 'paint'; });
+}
+function endPaint(finished) {
+  state = 'paintend';
+  H.input.active = false;
+  const bonus = finished ? 1000 + Math.floor(H.time) * 20 : 0;
+  score += bonus;
+  best = Math.max(best, score); localStorage.setItem('kp-best', best);
+  houseHud();
+  const pct = $('hblue').textContent;
+  const head = finished ? '<h1>All blue</h1>' : '<h1>Time</h1>';
+  const meta = finished ? `Finished with ${Math.floor(H.time)} seconds to spare` : `${pct} of the house is blue`;
+  const body = finished ? `<p>Not one thing in the house is any other colour. Bonus ${bonus}.</p>` : `<p>Father has asked her to stop. She has not entirely agreed to.</p>`;
+  setTimeout(() => overlay(`${head}<div class="meta">${meta}</div>${body}<p>Score so far ${score}.</p>`, 'Continue', finale), 700);
+}
+function finale() {
+  best = Math.max(best, score); localStorage.setItem('kp-best', best);
+  overlay(`<h1>Two of three</h1><div class="meta">Level 3 is still in the workshop</div>
+    <p>Total score ${score}. Best ${best}.</p><p class="small">The third game is being thought about. Until then, this is the end.</p>`, 'Again', newGame);
+}
+
+/* ---------------- per-frame */
+function updateHouse(dt) {
+  const M = H.mum, D = H.dad;
+  if (state === 'paint') {
+    H.time -= dt;
+    if (H.time <= 10 && Math.ceil(H.time) !== H.lastWarn) { H.lastWarn = Math.ceil(H.time); tone('sine', 880, 880, .06, .08); }
+    // --- steering
+    let ix = 0, iz = 0;
+    if (keys.ArrowLeft || keys.a || keys.A) ix -= 1;
+    if (keys.ArrowRight || keys.d || keys.D) ix += 1;
+    if (keys.ArrowUp || keys.w || keys.W) iz -= 1;
+    if (keys.ArrowDown || keys.s || keys.S) iz += 1;
+    if (!ix && !iz && H.input.active) {
+      const dx = H.input.x - H.mx, dz = H.input.z - H.mz, d = Math.hypot(dx, dz);
+      if (d > .25) { ix = dx / d * Math.min(1, d / .8); iz = dz / d * Math.min(1, d / .8); }
+    }
+    const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
+    H.stun = Math.max(0, H.stun - dt); H.bumpCd = Math.max(0, H.bumpCd - dt);
+    const speed = H.stun > 0 ? 0 : 5.2;
+    H.vx = lerp(H.vx, ix * speed, Math.min(1, dt * 12)); H.vz = lerp(H.vz, iz * speed, Math.min(1, dt * 12));
+    let nx = H.mx + H.vx * dt, nz = H.mz + H.vz * dt;
+    // --- collide with walls, furniture, tins
+    for (let pass = 0; pass < 2; pass++) for (const b of H.solids) { const p = pushOutOfBox(nx, nz, .42, b); if (p) { nx = p[0]; nz = p[1]; } }
+    // --- and with father, who does not budge
+    const ddx = nx - D.px, ddz = nz - D.pz, dd = Math.hypot(ddx, ddz), minD = .42 + .55;
+    if (dd < minD) {
+      const ux = ddx / (dd || 1), uz = ddz / (dd || 1);
+      const into = -(H.vx * ux + H.vz * uz);
+      nx = D.px + ux * minD; nz = D.pz + uz * minD;
+      if (into > 2.2 && H.bumpCd <= 0) {
+        H.bumpCd = 1.2; H.stun = .45; H.paint = Math.max(0, H.paint - 12);
+        D.tiltZv += (ux > 0 ? -1 : 1) * 8; D.tiltXv -= 5; M.shock = .6;
+        splat(D.px, 1.2, D.pz, 14, '#2a5db0', 1.2);
+        if (D.knit) D.knit.color.lerp(new THREE.Color('#7fa8dc'), .25);   // he gets a little bluer each time
+        sfx.bonk(); tone('sine', 220, 140, .2, .2);
+        toast('Father was in the way. Paint spilt.');
+      }
+    }
+    const moved = Math.hypot(nx - H.mx, nz - H.mz);
+    H.mx = clamp(nx, -11.6, 11.6); H.mz = clamp(nz, -7.6, 7.6);
+    if (Math.hypot(H.vx, H.vz) > .3) H.heading = Math.atan2(H.vx, H.vz);
+    // --- refill at a tin
+    for (const T of H.tins) {
+      const near = Math.hypot(H.mx - T.x, H.mz - T.z) < 1.35;
+      T.ring.material.opacity = near ? .8 : .35 + Math.sin(t * 4) * .1 + (H.paint < 20 ? .25 : 0);
+      if (near && H.paint < PAINT_MAX) {
+        if ((H.tick += dt) > .18) { H.tick = 0; tone('sine', 300 + H.paint * 4, 260 + H.paint * 4, .12, .06); }
+        H.paint = Math.min(PAINT_MAX, H.paint + 90 * dt);
+      }
+    }
+    // --- paint
+    if (H.paint > 0) {
+      let used = moved > 0 ? paintFloor(H.mx, H.mz) : 0;
+      const [u2, painting] = paintThings(H.mx, H.mz, dt);
+      used += u2;
+      if ((used > 0 || painting) && Math.random() < .25) splat(H.mx + Math.sin(H.heading), .2, H.mz + Math.cos(H.heading), 1, '#2a5db0', .4);
+      if (used > 0 && (H.tick += dt) > .22) { H.tick = 0; tone('triangle', 140 + Math.random() * 40, 90, .08, .05); }
+      const before = H.paint;
+      H.paint = Math.max(0, H.paint - used);
+      if (before > 0 && H.paint === 0) { toast('The roller is dry. Back to a tin.'); tone('sine', 400, 200, .3, .1); }
+    }
+    // --- the last few things glow so they can be found
+    const few = H.remaining <= 6;
+    for (const th of H.things) if (!th.done) {
+      const e = few ? (.25 + .25 * Math.sin(t * 6)) : 0;
+      for (const MM of th.meshes) MM.m.material.emissive.setRGB(e, e * .8, 0);
+    } else if (few) for (const MM of th.meshes) MM.m.material.emissive.set('#000');
+    // --- done?
+    if (H.things.every(th => th.done) && H.floors.every(f => f.done)) endPaint(true);
+    else if (H.time <= 0) { H.time = 0; endPaint(false); }
+    // --- father wanders
+    updateHouseDad(dt);
+    houseHud();
+  }
+
+  // ---------- visuals
+  M.group.position.set(H.mx, M.hop, H.mz);
+  M.body.rotation.y = H.heading;
+  let hd = H.heading; while (hd > Math.PI) hd -= 2 * Math.PI; while (hd < -Math.PI) hd += 2 * Math.PI;
+  M.neck.rotation.order = 'YXZ';
+  M.neck.rotation.y = -hd * .85;                     // head keeps turning to us
+  M.neck.rotation.x = -.5;                           // and tips up towards the camera overhead
+  M.head.userData.face.scale.x = Math.sin(hd) >= 0 ? 1.012 : -1.012;
+  const sp = Math.hypot(H.vx, H.vz);
+  M.phase += dt * sp * 2.6;
+  const sw = Math.sin(M.phase) * Math.min(1, sp / 3);
+  M.legs[0].rotation.x = sw * .8; M.legs[1].rotation.x = -sw * .8;
+  M.body.position.y = Math.abs(Math.cos(M.phase)) * .08 * Math.min(1, sp / 3);
+  M.shock = Math.max(0, M.shock - dt);
+  M.hopV -= 20 * dt; M.hop = Math.max(0, M.hop + M.hopV * dt); if (M.hop === 0) M.hopV = Math.max(M.hopV, 0);
+  const [ml, mr] = M.arms;
+  if (M.shock > 0) { ml.rotation.set(-2.5, 0, -.5); mr.rotation.set(-2.5, 0, .5); }
+  else { const pump = Math.sin(M.phase) * .15; ml.rotation.set(-.95 + pump, 0, .25); mr.rotation.set(-.95 - pump, 0, -.25); }
+  M.bang.visible = M.shock > 0;
+  H.roller.rotation.x += sp * dt * 6;
+  H.roller.material.color.set(H.paint > 0 ? '#2a5db0' : '#b9b4a8');
+  M.neck.rotation.z = Math.sin(M.phase * .5) * .1;
+
+  D.group.position.set(D.px, Math.abs(Math.sin(t * 7)) * (D.walking ? .06 : 0), D.pz);
+  D.group.rotation.y = D.heading;
+  let dh = D.heading; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
+  [D.tiltZ, D.tiltZv] = spring(D.tiltZ, D.tiltZv, 60, 3.2, dt);
+  [D.tiltX, D.tiltXv] = spring(D.tiltX, D.tiltXv, 70, 3.5, dt);
+  D.neck.rotation.order = 'YXZ';
+  D.neck.rotation.set(clamp(D.tiltX, -.6, .6) - .45, -dh * .85, clamp(D.tiltZ, -.7, .7));
+  const dsw = D.walking ? Math.sin(t * 7) * .4 : 0;
+  D.arms[0].rotation.x = dsw; D.arms[1].rotation.x = -dsw;
+
+  for (let i = H.splats.length - 1; i >= 0; i--) {
+    const s = H.splats[i];
+    s.vy -= 16 * dt; s.m.position.x += s.vx * dt; s.m.position.y += s.vy * dt; s.m.position.z += s.vz * dt;
+    if (s.m.position.y < .03) { s.m.position.y = .03; s.vx = s.vz = s.vy = 0; s.m.scale.set(2, .3, 2); }
+    s.life -= dt * .5;
+    if (s.life <= 0) { H.scene.remove(s.m); s.m.material.dispose(); H.splats.splice(i, 1); }
+  }
+
+  // camera follows her, framed so the house stays mostly in view
+  const tx = clamp(H.mx, -6, 6), tz = clamp(H.mz, -4, 4.5);
+  H.camTarget = H.camTarget || new THREE.Vector3(tx, 0, tz);
+  H.camTarget.lerp(new THREE.Vector3(tx, 0, tz), Math.min(1, dt * 3));
+  const k = clamp(1.3 / H.camera.aspect, 1, 1.6);
+  H.camera.position.set(H.camTarget.x, 14 * k, H.camTarget.z + 9.5 * k);
+  H.camera.lookAt(H.camTarget.x, 0, H.camTarget.z - .5);
+
+  if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('toast').classList.remove('show');
+}
+function updateHouseDad(dt) {
+  const D = H.dad;
+  D.walking = false;
+  if (D.wait > 0) { D.wait -= dt; return; }
+  if (!D.path.length) {
+    const rooms = ['living', 'kitchen', 'bedroom', 'bathroom', 'hall'].filter(r => r !== D.node);
+    D.path = route(D.node, rooms[Math.floor(Math.random() * rooms.length)]).slice(1);
+  }
+  const target = D.path[0], [tx, tz] = NODES[target];
+  const dx = tx - D.px, dz = tz - D.pz, d = Math.hypot(dx, dz);
+  // he stops if mother is right in front of him; he does not step round
+  const mx = H.mx - D.px, mz = H.mz - D.pz;
+  if (Math.hypot(mx, mz) < 1.25 && (mx * dx + mz * dz) > 0) {
+    D.heading = Math.atan2(mx, mz);
+    // in the way, but not for ever: after a while he turns round and goes back
+    if ((D.blocked = (D.blocked || 0) + dt) > 2.2) { D.blocked = 0; D.path = [D.node]; }
+    return;
+  }
+  D.blocked = 0;
+  if (d < .08) {
+    D.node = target; D.path.shift();
+    if (target.startsWith('d')) { if (Math.random() < .35) D.wait = 2.5 + Math.random() * 2; }   // dawdles in doorways
+    else D.wait = 1.5 + Math.random() * 3;
+    return;
+  }
+  const step = Math.min(d, 1.7 * dt);
+  D.px += dx / d * step; D.pz += dz / d * step; D.heading = Math.atan2(dx, dz); D.walking = true;
+}
+
+/* =====================================================================
    Main loop
    ===================================================================== */
 const clock = new THREE.Clock();
@@ -1156,6 +1850,7 @@ function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), .05);
   t += dt;
+  if (mode === 'paint') { updateHouse(dt); renderer.render(H.scene, H.camera); return; }
   const running = state === 'play' || state === 'ready';
 
   if (running) {
