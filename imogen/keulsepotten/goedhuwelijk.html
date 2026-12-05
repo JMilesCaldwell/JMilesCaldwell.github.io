@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<!-- iPhone Safari has no full screen for pages: added to the home screen, it opens without browser bars -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Goed Huwelijk">
 <title>Goed Huwelijk</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
@@ -90,8 +94,14 @@
   .card button { margin-top:10px; font:inherit; font-size:14px; padding:9px 22px; background:var(--slate);
     color:#fff; border:0; border-radius:3px; cursor:pointer; }
 
-  #back { position:fixed; left:14px; bottom:12px; font-size:12px; color:var(--slate); text-decoration:none;
-    background:rgba(255,255,255,.85); border:1px solid var(--line); border-radius:3px; padding:5px 10px; z-index:5; }
+  #corner { position:fixed; left:14px; bottom:12px; display:flex; gap:8px; align-items:stretch; z-index:5; }
+  body.driving #corner { bottom:auto; top:14px; }   /* the touch pedals own the bottom while driving */
+  #back { font-size:12px; color:var(--slate); text-decoration:none;
+    background:rgba(255,255,255,.85); border:1px solid var(--line); border-radius:3px; padding:5px 10px; }
+  #fs { display:flex; align-items:center; justify-content:center; padding:0 8px; min-width:30px; cursor:pointer; color:var(--slate);
+    background:rgba(255,255,255,.85); border:1px solid var(--line); border-radius:3px; }
+  #fs svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; }
+  body.driving #fs { background:rgba(43,16,85,.55); border-color:#ff4fa3; color:#2de2d0; padding:0 10px; min-height:34px; }
 
   @media (max-width:560px) {
     #hud, #hud2 { gap:12px; font-size:12px; padding:7px 12px; }
@@ -169,7 +179,7 @@
   </div>
 </div>
 
-<a id="back" href="../index.html">Imogen</a>
+<div id="corner"><a id="back" href="../index.html">Imogen</a><button id="fs" title="Volledig scherm (F)" aria-label="Volledig scherm"><svg viewBox="0 0 16 16"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/></svg></button></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -883,6 +893,31 @@ function setMuted(m) {
 setMuted(muted);
 $('mute').addEventListener('click', e => { e.stopPropagation(); setMuted(!muted); });
 
+/* ---------------- full screen: button bottom-left (top-left while driving) or F.
+   Standard API plus the webkit prefix for older iPads; where neither exists
+   (iPhone Safari) the button hides and the home-screen meta tags take over. */
+const docEl = document.documentElement;
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+const fsRequest = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+const fsExit = document.exitFullscreen || document.webkitExitFullscreen;
+const FS_IN = '<path d="M5 1v4H1M15 5h-4V1M11 15v-4h4M1 11h4v4"/>';
+const FS_OUT = '<path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/>';
+function toggleFullscreen() {
+  if (!fsRequest) return;
+  const r = fsElement() ? fsExit.call(document) : fsRequest.call(docEl, { navigationUI: 'hide' });
+  if (r && r.catch) r.catch(() => {});
+}
+function syncFullscreen() {
+  const on = !!fsElement();
+  $('fs').querySelector('svg').innerHTML = on ? FS_IN : FS_OUT;
+  $('fs').title = on ? 'Volledig scherm uit (F)' : 'Volledig scherm (F)';
+  setTimeout(resize, 60);   // some browsers report the new size a beat late
+}
+if (!fsRequest) $('fs').style.display = 'none';
+$('fs').addEventListener('click', e => { e.stopPropagation(); toggleFullscreen(); e.currentTarget.blur(); });
+document.addEventListener('fullscreenchange', syncFullscreen);
+document.addEventListener('webkitfullscreenchange', syncFullscreen);
+
 /* =====================================================================
    Game state
    ===================================================================== */
@@ -931,7 +966,7 @@ function launch() {
 }
 function newGame() {
   mode = 'pots';
-  stopEngine(); $('card').classList.remove('vice'); $('gta').style.display = 'none'; $('pad').style.display = 'none'; $('back').style.display = '';
+  stopEngine(); $('card').classList.remove('vice'); $('gta').style.display = 'none'; $('pad').style.display = 'none'; $('back').style.display = ''; document.body.classList.remove('driving');
   $('hud').style.display = ''; $('powers').style.display = '';
   $('hud2').style.display = 'none'; $('rooms').style.display = 'none';
   catReset();
@@ -1057,6 +1092,7 @@ window.addEventListener('keydown', e => {
     else if (!$('overlay').classList.contains('hidden')) $('go')?.click();
   }
   if (e.key === 'p' || e.key === 'P') togglePause();
+  if (e.key === 'f' || e.key === 'F') toggleFullscreen();
 });
 window.addEventListener('keyup', e => { keys[e.key] = false; });
 let pausedFrom = null;
@@ -2482,7 +2518,7 @@ function startDrive() {
   Object.assign(G, { x: 1.75, z: START_Z, h: 0, s: 0, steer: 0, spin: 0, stars: 0, time: DRIVE_TIME, lostT: 0, nextOncoming: 1.5, flash: 0 });
   for (const c of G.cams) c.fired = false;
   $('hud2').style.display = 'none'; $('rooms').style.display = 'none'; $('hud').style.display = 'none'; $('powers').style.display = 'none';
-  $('gta').style.display = ''; $('pad').style.display = ''; $('back').style.display = 'none';
+  $('gta').style.display = ''; $('pad').style.display = ''; $('back').style.display = 'none'; document.body.classList.add('driving');
   $('card').classList.add('vice');
   driveHud(); updateDriveVisuals(0);
   overlay(`<h1>GTA Oldebroek</h1><div class="meta">Ronde 3 · één straat, ${DRIVE_TIME} seconden</div>
