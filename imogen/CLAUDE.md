@@ -31,6 +31,7 @@ If a design choice would look at home in a high-end portfolio or a contemporary 
 | `password-protection-component.html` | Reusable password gate component |
 | `apocrypha/` | Apocrypha sub-project — its own aesthetic (see `apocrypha/CLAUDE.md`) |
 | `catgame/` | Assets for Chonk Invaders |
+| `keulsepotten/` | **Keulse potten** (2026-12-05): 3D brick breaker in three.js (self-hosted `three.module.min.js` r170 + licence, loaded via importmap, no CDN). Joe's father (`vader.png`, face cut from Joe's photo) is a bobblehead paddle throwing cockatiels at 55 grey/cobalt salt-glazed stoneware pots (five lathe shapes, six canvas-drawn glazes); his mother (`moeder.png`) runs behind the pots dropping power-ups (flock, big catcher, fireball, extra life, slow motion). Three 55-pot layouts (grid, pyramid, staggered) cycle with rising speed. Sounds synthesised. Linked from the gallery `index.html` (2026-12-05). |
 | `resources/` | Imogen-specific images/assets |
 
 ## Notes
