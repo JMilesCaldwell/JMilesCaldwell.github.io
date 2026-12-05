@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Keulse potten</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  /* Imogen gallery frame around a playful object: the chrome stays clinical,
+     the game inside it is allowed to be silly. */
+  :root { --slate:#2F4F4F; --line:#E8E8E8; --bg:#F5F5F5; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg);
+    font-family:'Inter', -apple-system, 'Helvetica Neue', Arial, sans-serif; color:var(--slate);
+    touch-action:none; -webkit-user-select:none; user-select:none; }
+  #stage { position:fixed; inset:0; }
+  #stage canvas { display:block; width:100%; height:100%; }
+
+  #hud { position:fixed; top:12px; left:50%; transform:translateX(-50%);
+    display:flex; gap:22px; align-items:center; padding:9px 18px;
+    background:rgba(255,255,255,.88); border:1px solid var(--line); border-radius:4px;
+    box-shadow:0 1px 6px rgba(0,0,0,.05); font-size:13px; font-weight:300; letter-spacing:.02em;
+    white-space:nowrap; z-index:5; }
+  #hud b { font-weight:600; font-variant-numeric:tabular-nums; margin-left:4px; }
+  #hud button { font:inherit; color:inherit; background:none; border:1px solid var(--line);
+    border-radius:3px; padding:3px 9px; cursor:pointer; }
+  #powers { position:fixed; top:60px; left:50%; transform:translateX(-50%); display:flex; gap:8px; z-index:5; }
+  .pw { font-size:12px; padding:4px 10px; background:rgba(255,255,255,.88); border:1px solid var(--line);
+    border-radius:3px; position:relative; overflow:hidden; }
+  .pw i { position:absolute; left:0; bottom:0; height:2px; background:var(--slate); }
+
+  #toast { position:fixed; top:100px; left:50%; transform:translateX(-50%); font-size:14px;
+    padding:6px 14px; background:var(--slate); color:#fff; border-radius:3px; opacity:0;
+    transition:opacity .25s; pointer-events:none; z-index:5; }
+  #toast.show { opacity:1; }
+
+  #overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background:rgba(245,245,245,.55); z-index:10; }
+  #overlay.hidden { display:none; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:4px; padding:34px 38px;
+    max-width:440px; width:calc(100% - 40px); box-shadow:0 2px 18px rgba(0,0,0,.06); }
+  .card h1 { font-weight:300; font-size:30px; margin:0 0 4px; letter-spacing:.01em; }
+  .card .meta { font-size:11px; text-transform:uppercase; letter-spacing:.14em; color:#7a8a8a; margin-bottom:18px; }
+  .card p { font-size:14px; line-height:1.6; margin:0 0 14px; }
+  .card .small { font-size:12px; color:#6b7b7b; }
+  .card button { margin-top:10px; font:inherit; font-size:14px; padding:9px 22px; background:var(--slate);
+    color:#fff; border:0; border-radius:3px; cursor:pointer; }
+
+  #back { position:fixed; left:14px; bottom:12px; font-size:12px; color:var(--slate); text-decoration:none;
+    background:rgba(255,255,255,.85); border:1px solid var(--line); border-radius:3px; padding:5px 10px; z-index:5; }
+
+  @media (max-width:560px) {
+    #hud { gap:12px; font-size:12px; padding:7px 12px; }
+    .card { padding:26px 24px; }
+  }
+</style>
+<script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="hud">
+  <span>Score<b id="score">0</b></span>
+  <span>Pots<b id="pots">55</b></span>
+  <span>Level<b id="level">1</b></span>
+  <span>Cockatiels<b id="lives">3</b></span>
+  <button id="mute" title="Sound on/off">Sound</button>
+</div>
+<div id="powers"></div>
+<div id="toast"></div>
+
+<div id="overlay">
+  <div class="card" id="card">
+    <h1>Keulse potten</h1>
+    <div class="meta">Stoneware, cockatiels, two parents</div>
+    <p>Fifty-five pots of grey salt-glazed stoneware stand at the far end of the room. Father has a supply of cockatiels. Mother is at the back, between the pots, and has opinions about all of it.</p>
+    <p class="small">Move with the mouse, a finger or the arrow keys. Click, tap or press space to throw. Mother drops help when she panics: catch it. P pauses.</p>
+    <button id="go">Begin</button>
+  </div>
+</div>
+
+<a id="back" href="../index.html">Imogen</a>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* =====================================================================
+   Constants. The play area lives on the floor plane: x left/right,
+   z depth (negative = far end, where the pots and mother are).
+   ===================================================================== */
+const FIELD_X = 10;      // side rails at ±FIELD_X
+const FAR_Z   = -14.6;   // back rail
+const DAD_Z   = 9.6;     // father's line
+const LOST_Z  = 13;      // a cockatiel past here has flown off
+const MUM_Z   = -13.6;   // mother's runway, behind the pots
+const BIRD_R  = 0.42;
+const MAX_BIRDS = 9;
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// Seeded RNG (mulberry32) so a level's pot arrangement is the same every time.
+function rngFrom(seed) {
+  return () => {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* =====================================================================
+   Renderer, scene, camera, light
+   ===================================================================== */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+$('stage').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#ebe6de');
+scene.fog = new THREE.Fog('#ebe6de', 45, 90);
+
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
+const CAM_TARGET = new THREE.Vector3(0, 0, -2.6);
+const CAM_BASE = new THREE.Vector3(0, 12.5, 25.5);
+
+scene.add(new THREE.HemisphereLight('#fffaf0', '#b8a68c', 1.15));
+const sun = new THREE.DirectionalLight('#fff4e2', 1.9);
+sun.position.set(-8, 22, 12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 60 });
+sun.shadow.bias = -0.0008;
+scene.add(sun);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  // On narrow (portrait) screens: back off a little, rise a little, and widen
+  // the lens so the room still spans the width of the screen.
+  const k = clamp(1.3 / camera.aspect, 1, 1.35);
+  const off = CAM_BASE.clone().sub(CAM_TARGET).multiplyScalar(k);
+  if (camera.aspect < 1) off.y *= 1.25;
+  camera.position.copy(CAM_TARGET).add(off);
+  const hHalf = Math.atan(Math.tan(THREE.MathUtils.degToRad(20)) * 1.3) / k;   // horizontal half-angle to keep
+  camera.fov = Math.max(40, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hHalf) / camera.aspect)));
+  scene.fog.near = 45 * k; scene.fog.far = 90 * k;
+  camera.lookAt(CAM_TARGET);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* =====================================================================
+   Canvas textures
+   ===================================================================== */
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
+  return t;
+}
+
+// Floorboards
+const floorTex = canvasTex(512, 512, (g, w, h) => {
+  const r = rngFrom(7);
+  const plank = 64;
+  for (let i = 0; i < w / plank; i++) {
+    const base = 150 + r() * 25;
+    g.fillStyle = `rgb(${base + 35},${base + 8},${base - 30})`;
+    g.fillRect(i * plank, 0, plank, h);
+    for (let k = 0; k < 40; k++) {            // grain
+      g.strokeStyle = `rgba(90,60,30,${0.05 + r() * 0.08})`;
+      g.lineWidth = 1 + r() * 1.5;
+      const x = i * plank + r() * plank;
+      g.beginPath(); g.moveTo(x, 0);
+      g.bezierCurveTo(x + r() * 6 - 3, h * .33, x + r() * 6 - 3, h * .66, x + r() * 4 - 2, h);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(60,40,20,.35)';
+    g.fillRect(i * plank, 0, 2, h);
+    const cut = r() * h;                        // board ends
+    g.fillRect(i * plank, cut, plank, 2);
+  }
+}, true);
+floorTex.repeat.set(3, 3.5);
+
+// Father's cardigan: beige rib knit
+const knitTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#d9ccb0'; g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 8) {
+    g.fillStyle = 'rgba(120,100,70,.28)'; g.fillRect(x, 0, 3, h);
+    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 4, 0, 2, h);
+  }
+}, true);
+knitTex.repeat.set(4, 1);
+
+// Navy shirt with small white dots
+const dotsTex = canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#1d3550'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#cfd8e2';
+  for (let y = 4; y < h; y += 10) for (let x = (y / 10 % 2) * 5 + 2; x < w; x += 10) {
+    g.beginPath(); g.arc(x, y, 1.3, 0, 7); g.fill();
+  }
+}, true);
+
+// Mother's blouse: pale blue seersucker stripe
+const stripeTex = canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#eef3f8'; g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 8) { g.fillStyle = '#8fb1d6'; g.fillRect(x, 0, 3, h); }
+  for (let y = 0; y < h; y += 4) { g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(0, y, w, 1); }
+}, true);
+stripeTex.repeat.set(4, 2);
+
+/* --- Keulse pot glaze: grey salt-glaze with cobalt decoration --- */
+const COBALT = '#20409c';
+function potTexture(seed) {
+  const r = rngFrom(seed);
+  const style = ['flower', 'rosette', 'scroll', 'diamond', 'flower', 'scroll'][seed % 6];
+  const n = [3, 4, 5][Math.floor(r() * 3)];
+  return canvasTex(512, 256, (g, W, H) => {
+    // body: warm-to-cool grey, with salt-glaze "orange peel"
+    const grd = g.createLinearGradient(0, 0, 0, H);
+    grd.addColorStop(0, '#cfd1d0'); grd.addColorStop(.6, '#bdbfc0'); grd.addColorStop(1, '#a7a9a8');
+    g.fillStyle = grd; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 6000; i++) {
+      g.fillStyle = r() < .5 ? 'rgba(255,255,255,.12)' : 'rgba(50,55,65,.10)';
+      g.beginPath(); g.arc(r() * W, r() * H, .6 + r() * 1.8, 0, 7); g.fill();
+    }
+    // cobalt bleeds a little into salt glaze
+    g.filter = 'blur(1.1px)';
+    g.fillStyle = COBALT; g.strokeStyle = COBALT;
+    g.globalAlpha = .9;
+    g.fillRect(0, 6, W, 16);  g.fillRect(0, 28, W, 3);    // shoulder bands
+    g.fillRect(0, H - 34, W, 3); g.fillRect(0, H - 26, W, 12); // foot bands
+    const tile = W / n;
+    const lw = 3;
+    g.lineWidth = lw; g.lineCap = 'round';
+    for (let k = 0; k < n; k++) {
+      for (const off of [-W, 0, W]) {
+        const x = (k + .5) * tile + off, y = H * .52;
+        g.save(); g.translate(x, y);
+        if (style === 'flower') {
+          g.beginPath(); g.moveTo(0, 70); g.bezierCurveTo(-18, 40, 18, 10, 0, -20); g.stroke();
+          for (const s of [-1, 1]) {               // leaves
+            g.save(); g.translate(s * 6, 30); g.rotate(s * .9);
+            g.beginPath(); g.ellipse(s * 14, 0, 16, 6, 0, 0, 7); g.fill(); g.restore();
+          }
+          for (let p = 0; p < 6; p++) {            // petals
+            g.save(); g.translate(0, -30); g.rotate(p * Math.PI / 3);
+            g.beginPath(); g.ellipse(0, -13, 6, 12, 0, 0, 7); g.fill(); g.restore();
+          }
+          g.globalAlpha = 1; g.fillStyle = '#c9cbcb';
+          g.beginPath(); g.arc(0, -30, 5, 0, 7); g.fill();
+          g.fillStyle = COBALT; g.globalAlpha = .9;
+        } else if (style === 'rosette') {
+          g.beginPath(); g.arc(0, 0, 36, 0, 7); g.stroke();
+          g.beginPath(); g.arc(0, 0, 44, 0, 7); g.lineWidth = 1.5; g.stroke(); g.lineWidth = lw;
+          for (let p = 0; p < 8; p++) {
+            g.save(); g.rotate(p * Math.PI / 4);
+            g.beginPath(); g.ellipse(0, -18, 6, 14, 0, 0, 7); g.fill(); g.restore();
+          }
+          g.beginPath(); g.arc(0, 0, 6, 0, 7); g.fill();
+        } else if (style === 'diamond') {
+          g.beginPath(); g.moveTo(0, -50); g.lineTo(tile / 2, 0); g.lineTo(0, 50); g.lineTo(-tile / 2, 0); g.closePath(); g.stroke();
+          g.beginPath(); g.moveTo(0, -28); g.lineTo(18, 0); g.lineTo(0, 28); g.lineTo(-18, 0); g.closePath(); g.fill();
+        }
+        g.restore();
+      }
+    }
+    if (style === 'scroll') {                       // tileable wave with curls
+      g.beginPath();
+      for (let x = 0; x <= W; x += 4) {
+        const y = H * .52 + Math.sin(x / W * Math.PI * 2 * n) * 34;
+        x ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.stroke();
+      for (let k = 0; k < n * 2; k++) {
+        const x = (k + .25) * W / (n * 2) * 1, up = k % 2 ? 1 : -1;
+        const cx = (k * 2 + 1) * W / (n * 4), cy = H * .52 - up * 34 + up * 22;
+        g.beginPath(); g.arc(cx, cy, 12, 0, Math.PI * 1.6); g.stroke();
+        g.beginPath(); g.arc(cx, cy, 3, 0, 7); g.fill();
+      }
+    }
+    g.filter = 'none'; g.globalAlpha = 1;
+    // incised outline ring above the decoration (a touch darker grey)
+    g.fillStyle = 'rgba(70,70,75,.35)'; g.fillRect(0, 40, W, 1.5);
+  }, true);
+}
+const potMaterials = [];
+for (let i = 0; i < 6; i++) {
+  potMaterials.push(new THREE.MeshStandardMaterial({
+    map: potTexture(i + 11), roughness: .38, metalness: 0, side: THREE.DoubleSide
+  }));
+}
+const potPlainMat = new THREE.MeshStandardMaterial({ color: '#b6b8b8', roughness: .4 });
+const potInsideMat = new THREE.MeshStandardMaterial({ color: '#6e6a63', roughness: .8 });
+
+/* =====================================================================
+   Room: floor and low rails
+   ===================================================================== */
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 70),
+  new THREE.MeshStandardMaterial({ map: floorTex, roughness: .8 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const railMat = new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: .6 });
+function rail(w, d, x, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, .45, d), railMat);
+  m.position.set(x, .225, z); m.castShadow = m.receiveShadow = true; scene.add(m);
+}
+rail(.5, 28.6, -FIELD_X - .25, -1.2);
+rail(.5, 28.6,  FIELD_X + .25, -1.2);
+rail(2 * FIELD_X + 1, .5, 0, FAR_Z - .25);
+
+/* =====================================================================
+   Photo faces on bobbleheads. The cut-out is projected flat onto the
+   front of a sphere; the back of the sphere samples a transparent corner.
+   ===================================================================== */
+const loader = new THREE.TextureLoader();
+function faceTexture(url) {
+  const t = loader.load(url);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+function makeHead(url, aspect, skin, backColour) {
+  const g = new THREE.Group();
+  const geo = new THREE.SphereGeometry(1, 48, 32);
+  const back = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: backColour, roughness: .7 }));
+  back.castShadow = true;
+  const fgeo = geo.clone();
+  const pos = fgeo.attributes.position, uv = fgeo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    if (z > 0.02) uv.setXY(i, .5 + x * .5, .5 + y * .5);
+    else uv.setXY(i, 0, 0);
+  }
+  const face = new THREE.Mesh(fgeo, new THREE.MeshStandardMaterial({
+    map: faceTexture(url), transparent: true, roughness: .75, alphaTest: .02,
+    polygonOffset: true, polygonOffsetFactor: -2
+  }));
+  face.scale.setScalar(1.012);
+  back.add(face);
+  back.scale.set(1, aspect, .92);
+  g.add(back);
+  g.userData.face = face;
+  return g;
+}
+
+/* =====================================================================
+   Father: a bobblehead in the beige zip cardigan
+   ===================================================================== */
+const skinMat = new THREE.MeshStandardMaterial({ color: '#e7bba0', roughness: .7 });
+function makeDad() {
+  const g = new THREE.Group();
+  const navy = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: .8 });
+  const knit = new THREE.MeshStandardMaterial({ map: knitTex, roughness: .95 });
+  const dots = new THREE.MeshStandardMaterial({ map: dotsTex, roughness: .8 });
+  const shoe = new THREE.MeshStandardMaterial({ color: '#3a2a20', roughness: .6 });
+  const add = (m, x, y, z) => { m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+
+  for (const s of [-1, 1]) {
+    add(new THREE.Mesh(new THREE.CylinderGeometry(.13, .12, .62, 12), navy), s * .18, .33, 0);
+    add(new THREE.Mesh(new THREE.BoxGeometry(.22, .1, .36), shoe), s * .18, .05, .06);
+  }
+  const torso = add(new THREE.Mesh(new THREE.CylinderGeometry(.42, .5, .95, 24), knit), 0, 1.08, 0);
+  torso.scale.z = .72;
+  const shoulders = add(new THREE.Mesh(new THREE.SphereGeometry(.42, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), knit), 0, 1.55, 0);
+  shoulders.scale.set(1, .35, .72);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(.17, .2, .2, 16), dots), 0, 1.66, 0);
+  add(new THREE.Mesh(new THREE.BoxGeometry(.2, .45, .02), dots), 0, 1.4, .3).rotation.x = -.06; // shirt in the open zip
+  add(new THREE.Mesh(new THREE.BoxGeometry(.03, .85, .02), new THREE.MeshStandardMaterial({ color: '#c8c8c8', metalness: .8, roughness: .3 })), .06, 1.0, .35);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, .02, 16), navy), .24, 1.33, .33).rotation.x = Math.PI / 2;
+
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group(); pivot.position.set(s * .5, 1.48, 0); g.add(pivot);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(.11, .12, .7, 12), knit);
+    arm.position.y = -.35; arm.castShadow = true; pivot.add(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(.11, 12, 10), skinMat);
+    hand.position.y = -.74; pivot.add(hand);
+    pivot.rotation.z = s * .12;
+    arms.push(pivot);
+  }
+  // the bobble: spring pivot at the neck
+  const neck = new THREE.Group(); neck.position.set(0, 1.74, 0); g.add(neck);
+  const head = makeHead('vader.png', 1.13, skinMat, '#e2b79c');
+  head.scale.setScalar(.82);
+  head.position.y = .82;
+  neck.add(head);
+  // white tufts above the ears
+  const hair = new THREE.MeshStandardMaterial({ color: '#f2efe8', roughness: 1 });
+  for (const s of [-1, 1]) {
+    const tuft = new THREE.Mesh(new THREE.SphereGeometry(.2, 12, 10), hair);
+    tuft.scale.set(.6, 1.1, 1.2); tuft.position.set(s * .74, .98, -.22); neck.add(tuft);
+  }
+  scene.add(g);
+  return { group: g, neck, arms, x: 0, vx: 0, target: 0, tiltZ: 0, tiltZv: 0, tiltX: 0, tiltXv: 0, scale: 1, throwT: 0 };
+}
+const dad = makeDad();
+dad.group.position.set(0, 0, DAD_Z + .35);
+
+/* =====================================================================
+   Mother: runs back and forth behind the pots, shocked
+   ===================================================================== */
+function makeMum() {
+  const g = new THREE.Group();
+  const body = new THREE.Group(); g.add(body);
+  const blouse = new THREE.MeshStandardMaterial({ map: stripeTex, roughness: .9 });
+  const trousers = new THREE.MeshStandardMaterial({ color: '#3d4a5c', roughness: .8 });
+  const shoe = new THREE.MeshStandardMaterial({ color: '#efefef', roughness: .6 });
+  const beads = new THREE.MeshStandardMaterial({ color: '#3f8a6a', roughness: .3 });
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(s * .15, .66, 0); body.add(hip);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(.12, .1, .62, 12), trousers);
+    leg.position.y = -.31; leg.castShadow = true; hip.add(leg);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(.18, .09, .3), shoe);
+    foot.position.set(0, -.62, .05); hip.add(foot);
+    legs.push(hip);
+  }
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(.36, .44, .85, 24), blouse);
+  torso.position.y = 1.08; torso.scale.z = .75; torso.castShadow = true; body.add(torso);
+  const sh = new THREE.Mesh(new THREE.SphereGeometry(.36, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), blouse);
+  sh.position.y = 1.5; sh.scale.set(1, .35, .75); body.add(sh);
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group(); pivot.position.set(s * .42, 1.45, 0); body.add(pivot);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(.09, .1, .62, 12), blouse);
+    arm.position.y = -.31; arm.castShadow = true; pivot.add(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(.1, 12, 10), skinMat);
+    hand.position.y = -.66; pivot.add(hand);
+    if (s < 0) {
+      const b = new THREE.Mesh(new THREE.TorusGeometry(.1, .03, 6, 14), beads);
+      b.position.y = -.56; b.rotation.x = Math.PI / 2; pivot.add(b);
+    }
+    arms.push(pivot);
+  }
+  const neck = new THREE.Group(); neck.position.set(0, 1.62, 0); body.add(neck);
+  const head = makeHead('moeder.png', 1.17, skinMat, '#ddd6c2');
+  head.scale.setScalar(.66);
+  head.position.y = .7;
+  neck.add(head);
+  // a little "!" above her head when a pot goes
+  const bang = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: canvasTex(64, 64, (c) => {
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(32, 32, 28, 0, 7); c.fill();
+      c.strokeStyle = '#2F4F4F'; c.lineWidth = 3; c.stroke();
+      c.fillStyle = '#c0392b'; c.font = 'bold 40px Inter, Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('!', 32, 34);
+    }), transparent: true, depthTest: false
+  }));
+  bang.scale.set(.8, .8, 1); bang.position.set(.55, 3.55, 0); bang.visible = false; g.add(bang);
+  scene.add(g);
+  return { group: g, body, legs, arms, neck, head, bang, x: 0, dir: 1, target: 6, phase: 0, shock: 0, hop: 0, hopV: 0, throwT: 0 };
+}
+const mum = makeMum();
+mum.group.position.set(0, 0, MUM_Z);
+mum.group.scale.setScalar(1.45);   // she is far away; a little larger so her face reads
+
+/* =====================================================================
+   Cockatiels
+   ===================================================================== */
+const birdMats = {
+  grey:   new THREE.MeshStandardMaterial({ color: '#8f9090', roughness: .8 }),
+  yellow: new THREE.MeshStandardMaterial({ color: '#f1d24a', roughness: .8 }),
+  orange: new THREE.MeshStandardMaterial({ color: '#ee7a2c', roughness: .8 }),
+  white:  new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: .8 }),
+  dark:   new THREE.MeshStandardMaterial({ color: '#111111', roughness: .3 }),
+  beak:   new THREE.MeshStandardMaterial({ color: '#b9a3a0', roughness: .6 }),
+};
+function makeBird() {
+  const g = new THREE.Group();
+  const m = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  const body = m(new THREE.SphereGeometry(.3, 16, 12), birdMats.grey, 0, 0, 0); body.scale.set(.8, .78, 1.25);
+  m(new THREE.SphereGeometry(.21, 16, 12), birdMats.yellow, 0, .2, .3);
+  for (const s of [-1, 1]) {
+    m(new THREE.SphereGeometry(.065, 10, 8), birdMats.orange, s * .15, .17, .38).scale.set(.5, 1, 1);
+    m(new THREE.SphereGeometry(.03, 8, 6), birdMats.dark, s * .12, .25, .44);
+  }
+  m(new THREE.ConeGeometry(.055, .13, 8), birdMats.beak, 0, .15, .53).rotation.x = Math.PI / 2;
+  for (let i = 0; i < 3; i++) {                           // the crest
+    const c = m(new THREE.ConeGeometry(.03, .3, 6), birdMats.yellow, (i - 1) * .04, .48, .24 - i * .03);
+    c.rotation.x = -.55 - i * .15;
+  }
+  m(new THREE.ConeGeometry(.09, .62, 8), birdMats.grey, 0, .03, -.58).rotation.x = -Math.PI / 2;
+  const wings = [];
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group(); pivot.position.set(s * .18, .1, 0); g.add(pivot);
+    const w = new THREE.Mesh(new THREE.SphereGeometry(.3, 12, 8), birdMats.grey);
+    w.scale.set(.75, .12, .8); w.position.x = s * .2; w.castShadow = true; pivot.add(w);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(.22, .04, .1), birdMats.white);
+    bar.position.set(s * .22, .03, .05); pivot.add(bar);
+    wings.push(pivot);
+  }
+  g.scale.setScalar(1.15);
+  scene.add(g);
+  return { mesh: g, wings, x: 0, z: 0, vx: 0, vz: 0, flap: Math.random() * 6, dead: false };
+}
+let birds = [];
+function removeBird(b) { scene.remove(b.mesh); }
+
+/* =====================================================================
+   Pots
+   ===================================================================== */
+const S = .9;
+const SHAPES = {
+  // [radius, height] control points, normalised height 0..1
+  jar:   { h: 1.15, ears: true,   pts: [[.55, 0], [.62, .06], [.67, .4], [.64, .78], [.56, .9], [.6, 1]] },   // zuurkoolpot
+  crock: { h: 1.5,  ears: true,   pts: [[.5, 0], [.55, .05], [.57, .5], [.55, .88], [.5, .94], [.54, 1]] },    // inmaakpot
+  jug:   { h: 1.45, handle: true, pts: [[.4, 0], [.46, .05], [.63, .38], [.55, .66], [.3, .8], [.27, .92], [.33, 1]] }, // kan
+  kruik: { h: 1.55, neck: true,   pts: [[.42, 0], [.48, .05], [.5, .55], [.42, .72], [.16, .85], [.13, .95], [.17, 1]] }, // kruik
+  belly: { h: .95,  ears: true,   pts: [[.4, 0], [.5, .08], [.64, .45], [.52, .84], [.43, .92], [.46, 1]] },   // buikpot
+};
+for (const k in SHAPES) {
+  const sh = SHAPES[k];
+  const curve = new THREE.SplineCurve(sh.pts.map(([r, y]) => new THREE.Vector2(r * S, y * sh.h * S)));
+  const pts = curve.getSpacedPoints(28);
+  pts.unshift(new THREE.Vector2(0.001, 0));
+  const top = pts[pts.length - 1];
+  pts.push(new THREE.Vector2(top.x * .86, top.y - .02));
+  pts.push(new THREE.Vector2(top.x * .84, top.y - .22));
+  sh.geo = new THREE.LatheGeometry(pts, 36);
+  sh.r = Math.max(...sh.pts.map(p => p[0])) * S;
+  sh.top = top;
+  // dark mouth so the inside reads as a hollow
+  sh.mouth = new THREE.CircleGeometry(top.x * .84, 24);
+}
+const earGeo = new THREE.TorusGeometry(.09, .03, 6, 14);
+const handleGeo = new THREE.TorusGeometry(.2, .05, 8, 18, Math.PI * 1.15);
+
+let pots = [];
+function makePot(shapeKey, matIndex, x, z, rot) {
+  const sh = SHAPES[shapeKey];
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(sh.geo, potMaterials[matIndex]);
+  body.castShadow = body.receiveShadow = true;
+  g.add(body);
+  const mouth = new THREE.Mesh(sh.mouth, potInsideMat);
+  mouth.rotation.x = -Math.PI / 2; mouth.position.y = sh.top.y - .2; g.add(mouth);
+  const H = sh.h * S;
+  if (sh.ears) for (const s of [-1, 1]) {
+    const e = new THREE.Mesh(earGeo, potPlainMat);
+    e.position.set(s * (sh.top.x + .02), H * .86, 0); e.rotation.y = Math.PI / 2; e.castShadow = true; g.add(e);
+  }
+  if (sh.handle) {
+    const h = new THREE.Mesh(handleGeo, potPlainMat);
+    h.position.set(.42 * S, H * .62, 0); h.rotation.z = -Math.PI * .6; h.castShadow = true; g.add(h);
+  }
+  if (sh.neck) {
+    const h = new THREE.Mesh(earGeo, potPlainMat);
+    h.scale.setScalar(1.3); h.position.set(.2 * S, H * .86, 0); h.rotation.y = 0; g.add(h);
+  }
+  g.position.set(x, 0, z);
+  g.rotation.y = rot;
+  scene.add(g);
+  return { group: g, x, z, r: sh.r, mat: potMaterials[matIndex], h: H, alive: true, row: 0, wob: 0 };
+}
+
+// Three arrangements, always 55 pots. 55 is a triangular number, hence the pyramid.
+function layout(level) {
+  const L = (level - 1) % 3;
+  const out = [];
+  if (L === 0) {                       // 11 x 5 grid
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 11; c++) out.push({ x: (c - 5) * 1.62, z: -12.2 + r * 1.65, row: r, rows: 5 });
+  } else if (L === 1) {                // pyramid, 10 rows, point towards father
+    for (let r = 0; r < 10; r++) { const n = 10 - r; for (let c = 0; c < n; c++) out.push({ x: (c - (n - 1) / 2) * 1.68, z: -12.6 + r * 1.12, row: r, rows: 10 }); }
+  } else {                             // staggered 11 x 5
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 11; c++) out.push({ x: (c - 5) * 1.55 + (r % 2 ? .78 : -.3), z: -12.2 + r * 1.5, row: r, rows: 5 });
+  }
+  return out;
+}
+const SHAPE_BY_DEPTH = [['kruik', 'crock', 'jug'], ['crock', 'jug', 'jar'], ['jar', 'jug', 'belly'], ['jar', 'belly', 'belly']];
+function buildPots(level) {
+  for (const p of pots) scene.remove(p.group);
+  pots = [];
+  const r = rngFrom(level * 977 + 3);
+  for (const spot of layout(level)) {
+    const depth = Math.min(3, Math.floor(spot.row / spot.rows * 4));
+    const choices = SHAPE_BY_DEPTH[depth];
+    const key = choices[Math.floor(r() * choices.length)];
+    const p = makePot(key, Math.floor(r() * potMaterials.length), spot.x, spot.z, r() * Math.PI * 2);
+    p.row = spot.row; p.rows = spot.rows;
+    pots.push(p);
+  }
+}
+
+/* =====================================================================
+   Particles: shards, dust, feathers
+   ===================================================================== */
+const parts = [];
+const shardGeos = [new THREE.TetrahedronGeometry(.13), new THREE.TetrahedronGeometry(.09), new THREE.BoxGeometry(.18, .04, .12)];
+const softDot = canvasTex(64, 64, (g) => {
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+});
+const dustMat = new THREE.SpriteMaterial({ map: softDot, color: '#e9e6e0', transparent: true, opacity: .7, depthWrite: false });
+const featherGeo = new THREE.PlaneGeometry(.08, .22);
+const featherMats = [new THREE.MeshStandardMaterial({ color: '#f1d24a', side: THREE.DoubleSide }), new THREE.MeshStandardMaterial({ color: '#a2a3a3', side: THREE.DoubleSide })];
+const emberMat = new THREE.SpriteMaterial({ map: softDot, color: '#ff8a2a', transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending });
+
+function spawn(mesh, x, y, z, vx, vy, vz, life, kind) {
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  parts.push({ mesh, vx, vy, vz, life, max: life, kind, spin: new THREE.Vector3(Math.random() * 10 - 5, Math.random() * 10 - 5, Math.random() * 10 - 5) });
+}
+function shatterPot(p, dirx, dirz) {
+  for (let i = 0; i < 16; i++) {
+    const m = new THREE.Mesh(shardGeos[i % 3], i % 4 ? p.mat : potPlainMat);
+    m.castShadow = true;
+    const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 4;
+    spawn(m, p.x + Math.cos(a) * .3, .2 + Math.random() * p.h, p.z + Math.sin(a) * .3,
+      Math.cos(a) * s + dirx * 3, 3 + Math.random() * 5, Math.sin(a) * s + dirz * 3, 1.4 + Math.random() * .6, 'shard');
+  }
+  for (let i = 0; i < 6; i++) {
+    const d = new THREE.Sprite(dustMat.clone());
+    d.scale.setScalar(.6);
+    spawn(d, p.x + Math.random() * .6 - .3, .4 + Math.random() * .6, p.z + Math.random() * .6 - .3,
+      Math.random() * 1.6 - .8, .6 + Math.random(), Math.random() * 1.6 - .8, .8, 'dust');
+  }
+}
+function feathers(x, y, z, n) {
+  for (let i = 0; i < n; i++) {
+    const f = new THREE.Mesh(featherGeo, featherMats[i % 2]);
+    spawn(f, x, y, z, Math.random() * 3 - 1.5, 1 + Math.random() * 2, Math.random() * 3 - 1.5, 1.6, 'feather');
+  }
+}
+function updateParts(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    p.life -= dt;
+    const m = p.mesh;
+    if (p.kind === 'shard') {
+      p.vy -= 18 * dt;
+      m.position.x += p.vx * dt; m.position.y += p.vy * dt; m.position.z += p.vz * dt;
+      if (m.position.y < .04) { m.position.y = .04; p.vy *= -.3; p.vx *= .6; p.vz *= .6; p.spin.multiplyScalar(.6); }
+      m.rotation.x += p.spin.x * dt; m.rotation.y += p.spin.y * dt; m.rotation.z += p.spin.z * dt;
+      if (p.life < .4) m.scale.setScalar(Math.max(.01, p.life / .4));
+    } else if (p.kind === 'dust') {
+      m.position.x += p.vx * dt; m.position.y += p.vy * dt; m.position.z += p.vz * dt;
+      m.scale.setScalar(.6 + (1 - p.life / p.max) * 1.4);
+      m.material.opacity = .7 * p.life / p.max;
+    } else if (p.kind === 'feather') {
+      p.vy = Math.max(p.vy - 4 * dt, -.8);
+      m.position.x += (p.vx + Math.sin(p.life * 8) * .8) * dt; m.position.y += p.vy * dt; m.position.z += p.vz * dt;
+      p.vx *= .98; p.vz *= .98;
+      m.rotation.z += p.spin.z * dt * .5; m.rotation.x = Math.sin(p.life * 6) * .8;
+      if (m.position.y < .02) m.position.y = .02;
+    } else if (p.kind === 'ember') {
+      m.position.y += .8 * dt;
+      m.material.opacity = .9 * p.life / p.max;
+      m.scale.setScalar(.35 * p.life / p.max + .05);
+    }
+    if (p.life <= 0) {
+      scene.remove(m);
+      if (m.material && (p.kind === 'dust' || p.kind === 'ember')) m.material.dispose();
+      parts.splice(i, 1);
+    }
+  }
+}
+
+/* =====================================================================
+   Upgrades mother drops
+   ===================================================================== */
+const POWERS = {
+  flock: { label: 'Flock', note: 'Three cockatiels for the price of one', colour: '#d9a800', glyph: '×3', w: 3 },
+  big:   { label: 'Big catcher', note: 'Father grows', colour: '#2a8c8c', glyph: '↔', w: 3, time: 12 },
+  fire:  { label: 'Fireball', note: 'Straight through the stoneware', colour: '#e0531f', glyph: '✹', w: 2, time: 8 },
+  life:  { label: 'Extra cockatiel', note: 'One more in the cage', colour: '#c0476b', glyph: '+1', w: 1 },
+  slow:  { label: 'Slow motion', note: 'Everyone calm down', colour: '#6a5acd', glyph: '½', w: 2, time: 7 },
+};
+for (const k in POWERS) {
+  const P = POWERS[k];
+  P.tex = canvasTex(128, 128, (g) => {
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 58, 0, 7); g.fill();
+    g.lineWidth = 9; g.strokeStyle = P.colour; g.beginPath(); g.arc(64, 64, 52, 0, 7); g.stroke();
+    g.fillStyle = P.colour; g.font = '600 52px Inter, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(P.glyph, 64, 68);
+  });
+}
+let drops = [];
+const active = { big: 0, fire: 0, slow: 0 };
+let dropTimer = 12;
+
+function pickPower() {
+  const keys = Object.keys(POWERS);
+  let total = keys.reduce((s, k) => s + POWERS[k].w, 0), r = Math.random() * total;
+  for (const k of keys) { r -= POWERS[k].w; if (r <= 0) return k; }
+  return 'flock';
+}
+function mumDrops() {
+  if (drops.length >= 3) return;
+  const type = pickPower();
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: POWERS[type].tex, transparent: true }));
+  s.scale.set(1.1, 1.1, 1);
+  scene.add(s);
+  drops.push({ type, sprite: s, x: mum.x, z: MUM_Z + .6, t: 0 });
+  mum.throwT = .45;
+  dropTimer = 13 + Math.random() * 6;
+}
+function applyPower(type) {
+  const P = POWERS[type];
+  sfx.power();
+  toast(`${P.label}. ${P.note}.`);
+  dad.tiltXv -= 5;
+  if (type === 'flock') {
+    const src = birds.filter(b => !b.dead);
+    if (state === 'ready' || !src.length) { launch(); }
+    for (const b of birds.slice()) {
+      for (const a of [-.4, .4]) {
+        if (birds.length >= MAX_BIRDS) break;
+        const n = makeBird();
+        const c = Math.cos(a), sn = Math.sin(a);
+        Object.assign(n, { x: b.x, z: b.z, vx: b.vx * c - b.vz * sn, vz: b.vx * sn + b.vz * c });
+        if (n.vz > 0 && b.z > 5) n.vz = -Math.abs(n.vz);
+        birds.push(n);
+      }
+    }
+  } else if (type === 'life') {
+    lives++; hud();
+  } else {
+    active[type] = P.time;
+  }
+}
+
+/* =====================================================================
+   Sound: everything synthesised, no files
+   ===================================================================== */
+let actx = null, master = null, noise = null, muted = localStorage.getItem('kp-muted') === '1';
+function ac() {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    master = actx.createGain(); master.gain.value = muted ? 0 : .55; master.connect(actx.destination);
+    noise = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function tone(type, f0, f1, dur, vol, delay = 0) {
+  const a = ac(), t = a.currentTime + delay;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g).connect(master); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = {
+  shatter() {
+    const a = ac(), t = a.currentTime;
+    const src = a.createBufferSource(); src.buffer = noise;
+    const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200 + Math.random() * 2600; f.Q.value = .9;
+    const g = a.createGain(); g.gain.setValueAtTime(.55, t); g.gain.exponentialRampToValueAtTime(.001, t + .32);
+    src.connect(f).connect(g).connect(master); src.start(t, Math.random() * .5); src.stop(t + .35);
+    tone('sine', 190, 80, .12, .35);                    // the clunk of stoneware
+    for (let i = 0; i < 3; i++) tone('sine', 3000 + Math.random() * 3500, 2500, .08, .06, .03 + Math.random() * .15);
+  },
+  chirp() { const f = 2300 + Math.random() * 500; tone('sine', f, f * 1.45, .07, .12); tone('sine', f * 1.2, f * .9, .08, .1, .08); },
+  bonk() { tone('triangle', 320, 120, .16, .35); },
+  wall() { tone('sine', 900, 600, .04, .05); },
+  power() { [523, 659, 784, 1046].forEach((n, i) => tone('square', n, n, .09, .05, i * .07)); },
+  lose() { tone('sine', 700, 140, .7, .2); },
+  throw() { tone('sine', 400, 900, .12, .08); this.chirp(); },
+};
+function setMuted(m) {
+  muted = m; localStorage.setItem('kp-muted', m ? '1' : '0');
+  if (master) master.gain.value = m ? 0 : .55;
+  $('mute').textContent = m ? 'Sound off' : 'Sound';
+}
+setMuted(muted);
+$('mute').addEventListener('click', e => { e.stopPropagation(); setMuted(!muted); });
+
+/* =====================================================================
+   Game state
+   ===================================================================== */
+let state = 'title';         // title | ready | play | paused | clear | over
+let level = 1, score = 0, lives = 3, combo = 0;
+let best = +localStorage.getItem('kp-best') || 0;
+let held = null;             // the cockatiel in father's hand
+
+function hud() {
+  $('score').textContent = score;
+  $('pots').textContent = pots.filter(p => p.alive).length;
+  $('level').textContent = level;
+  $('lives').textContent = lives;
+}
+let toastTimer = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); toastTimer = 2.2; }
+
+function overlay(html, btn, fn) {
+  $('card').innerHTML = html + `<button id="go">${btn}</button>`;
+  $('overlay').classList.remove('hidden');
+  $('go').onclick = e => { e.stopPropagation(); ac(); fn(); };
+}
+function hideOverlay() { $('overlay').classList.add('hidden'); }
+
+function birdSpeed() { return Math.min(10 + (level - 1) * 1.1, 17); }
+
+function ready() {
+  for (const b of birds) removeBird(b);
+  birds = [];
+  held = makeBird();
+  state = 'ready';
+}
+function launch() {
+  if (!held) held = makeBird();
+  const b = held; held = null;
+  const a = (Math.random() * .5 - .25);
+  const sp = birdSpeed();
+  b.x = dad.x + .4; b.z = DAD_Z - 1.2;
+  b.vx = Math.sin(a) * sp; b.vz = -Math.cos(a) * sp;
+  birds.push(b);
+  dad.throwT = .4;
+  sfx.throw();
+  state = 'play';
+}
+function newGame() {
+  level = 1; score = 0; lives = 3; combo = 0;
+  for (const d of drops) scene.remove(d.sprite); drops = [];
+  active.big = active.fire = active.slow = 0;
+  buildPots(level); hud(); hideOverlay(); ready();
+}
+function nextLevel() {
+  level++;
+  for (const d of drops) scene.remove(d.sprite); drops = [];
+  active.big = active.fire = active.slow = 0;
+  buildPots(level); hud(); hideOverlay(); ready();
+}
+
+function breakPot(p, b) {
+  p.alive = false;
+  scene.remove(p.group);
+  const sp = Math.hypot(b.vx, b.vz) || 1;
+  shatterPot(p, b.vx / sp, b.vz / sp);
+  sfx.shatter();
+  combo++;
+  score += 10 * level + (combo - 1) * 5;
+  if (Math.random() < .35) feathers(b.x, 1.3, b.z, 3);
+  // neighbours rattle
+  for (const q of pots) if (q.alive && Math.hypot(q.x - p.x, q.z - p.z) < 2.6) q.wob = .5;
+  // mother reacts
+  mum.shock = .75; mum.hopV = 4.5;
+  mum.target = clamp(p.x > mum.x ? mum.x - 3 - Math.random() * 4 : mum.x + 3 + Math.random() * 4, -8.5, 8.5);
+  if (Math.random() < .17) mumDrops();
+  // a touch faster with every pot
+  b.vx *= 1.004; b.vz *= 1.004;
+  hud();
+  if (!pots.some(q => q.alive)) {
+    state = 'clear';
+    for (const bb of birds) removeBird(bb); birds = [];
+    best = Math.max(best, score); localStorage.setItem('kp-best', best);
+    setTimeout(() => overlay(
+      `<h1>Level ${level} cleared</h1><div class="meta">55 of 55 pots</div><p>Score ${score}. Mother has stopped running for the moment. More stoneware is being brought in.</p>`,
+      'Next level', nextLevel), 900);
+  }
+}
+
+function halfW() { return 1.3 * dad.scale; }
+
+function stepBird(b, dt, fire) {
+  b.x += b.vx * dt; b.z += b.vz * dt;
+  const R = BIRD_R;
+  if (b.x < -FIELD_X + R) { b.x = -FIELD_X + R; b.vx = Math.abs(b.vx); sfx.wall(); }
+  if (b.x >  FIELD_X - R) { b.x =  FIELD_X - R; b.vx = -Math.abs(b.vx); sfx.wall(); }
+  if (b.z < FAR_Z + R)    { b.z = FAR_Z + R;    b.vz = Math.abs(b.vz); sfx.wall(); }
+  for (const p of pots) {
+    if (!p.alive) continue;
+    const dx = b.x - p.x, dz = b.z - p.z, rr = R + p.r;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < rr * rr) {
+      if (!fire) {
+        const d = Math.sqrt(d2) || 1e-4, nx = dx / d, nz = dz / d;
+        const dot = b.vx * nx + b.vz * nz;
+        if (dot < 0) { b.vx -= 2 * dot * nx; b.vz -= 2 * dot * nz; }
+        b.x = p.x + nx * rr; b.z = p.z + nz * rr;
+      }
+      breakPot(p, b);
+      if (state !== 'play') return;
+      if (!fire) break;
+    }
+  }
+  // father: his head and shoulders are the paddle
+  const hw = halfW(), front = DAD_Z - .45;
+  if (b.vz > 0 && b.z + R >= front && b.z < DAD_Z + .7 && Math.abs(b.x - dad.x) <= hw + R) {
+    const off = clamp((b.x - dad.x) / hw, -1, 1);
+    const ang = off * 1.05 + dad.vx * .012;
+    const sp = Math.hypot(b.vx, b.vz);
+    b.vx = sp * Math.sin(ang); b.vz = -sp * Math.cos(ang);
+    b.z = front - R;
+    dad.tiltZv += off * 7; dad.tiltXv -= 6;
+    combo = 0;
+    sfx.bonk(); sfx.chirp();
+  }
+  // never let a bird fly almost sideways for ever
+  const sp = Math.hypot(b.vx, b.vz);
+  if (Math.abs(b.vz) < sp * .3) {
+    b.vz = (b.vz < 0 ? -1 : 1) * sp * .3;
+    b.vx = (b.vx < 0 ? -1 : 1) * Math.sqrt(sp * sp - b.vz * b.vz);
+  }
+  if (b.z > LOST_Z) b.dead = true;
+}
+
+/* =====================================================================
+   Input
+   ===================================================================== */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+const keys = {};
+function pointerX(e) {
+  ndc.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  // intersect at father's own height so the cursor sits on him
+  groundPlane.constant = -1.6;
+  if (ray.ray.intersectPlane(groundPlane, hit)) dad.target = clamp(hit.x, -FIELD_X + 1, FIELD_X - 1);
+}
+renderer.domElement.addEventListener('pointermove', pointerX);
+renderer.domElement.addEventListener('pointerdown', e => {
+  ac(); pointerX(e);
+  if (state === 'ready') launch();
+});
+window.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault(); ac();
+    if (state === 'ready') launch();
+    else if (!$('overlay').classList.contains('hidden')) $('go')?.click();
+  }
+  if (e.key === 'p' || e.key === 'P') togglePause();
+});
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+let pausedFrom = null;
+function togglePause() {
+  if (state === 'paused') { state = pausedFrom; hideOverlay(); }
+  else if (state === 'play' || state === 'ready') {
+    pausedFrom = state; state = 'paused';
+    overlay('<h1>Paused</h1><div class="meta">Nobody move</div><p>The cockatiels hold their position.</p>', 'Continue', togglePause);
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
+$('go').onclick = e => { e.stopPropagation(); ac(); newGame(); };
+
+/* =====================================================================
+   Main loop
+   ===================================================================== */
+const clock = new THREE.Clock();
+let t = 0;
+function spring(ang, vel, k, c, dt) { const acc = -k * ang - c * vel; vel += acc * dt; return [ang + vel * dt, vel]; }
+
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), .05);
+  t += dt;
+  const running = state === 'play' || state === 'ready';
+
+  if (running) {
+    // --- power timers
+    for (const k in active) if (active[k] > 0) active[k] = Math.max(0, active[k] - dt);
+    // --- father
+    if (keys.ArrowLeft || keys.a || keys.A) dad.target = clamp(dad.target - 16 * dt, -FIELD_X + 1, FIELD_X - 1);
+    if (keys.ArrowRight || keys.d || keys.D) dad.target = clamp(dad.target + 16 * dt, -FIELD_X + 1, FIELD_X - 1);
+    const lim = FIELD_X - .6 - halfW() * .6;
+    dad.target = clamp(dad.target, -lim, lim);
+    const prev = dad.x;
+    dad.x += clamp(dad.target - dad.x, -32 * dt, 32 * dt);
+    const nvx = (dad.x - prev) / dt;
+    dad.tiltZv -= (nvx - dad.vx) * .02;   // inertia makes the head lag behind the body
+    dad.vx = nvx;
+
+    // --- birds
+    const fire = active.fire > 0;
+    const bdt = dt * (active.slow > 0 ? .55 : 1);
+    for (const b of birds) {
+      const sp = Math.hypot(b.vx, b.vz);
+      const steps = Math.ceil(sp * bdt / .12);
+      for (let i = 0; i < steps && !b.dead && state === 'play'; i++) stepBird(b, bdt / steps, fire);
+    }
+    if (state === 'play') {
+      for (const b of birds) if (b.dead) { removeBird(b); feathers(b.x, 1, Math.min(b.z, LOST_Z), 2); }
+      birds = birds.filter(b => !b.dead);
+      if (!birds.length) {
+        lives--; hud(); sfx.lose(); combo = 0;
+        active.big = active.fire = active.slow = 0;
+        if (lives <= 0) {
+          state = 'over';
+          best = Math.max(best, score); localStorage.setItem('kp-best', best);
+          overlay(`<h1>The cage is empty</h1><div class="meta">Level ${level} · ${pots.filter(p => !p.alive).length} pots broken</div><p>Score ${score}. Best ${best}.</p><p class="small">Every cockatiel has flown out of the window. They are fine.</p>`, 'Again', newGame);
+        } else ready();
+      }
+    }
+
+    // --- drops
+    dropTimer -= dt;
+    if (dropTimer <= 0 && state === 'play') mumDrops();
+    for (const d of drops) {
+      d.t += dt;
+      d.z += 5.2 * dt;
+      // tossed up by mother, then glides over the pots towards father
+      const y = d.t < .6 ? 2.6 + Math.sin(d.t / .6 * Math.PI / 2) * 1.6 : lerp(4.2, 2.2, clamp((d.z + 10) / 19, 0, 1));
+      d.sprite.position.set(d.x, y + Math.sin(t * 6 + d.x) * .12, d.z);
+      d.sprite.material.rotation = Math.sin(t * 3 + d.x) * .25;
+      if (d.z > DAD_Z - .9 && d.z < DAD_Z + .8 && Math.abs(d.x - dad.x) < halfW() + .55) { d.caught = true; applyPower(d.type); }
+      if (d.z > LOST_Z || d.caught) { scene.remove(d.sprite); d.gone = true; }
+    }
+    drops = drops.filter(d => !d.gone);
+
+    // --- mother
+    mum.shock = Math.max(0, mum.shock - dt);
+    mum.throwT = Math.max(0, mum.throwT - dt);
+    const mspeed = mum.shock > 0 ? 9 : 6;
+    if (Math.abs(mum.target - mum.x) < .3) mum.target = clamp((Math.random() * 2 - 1) * 8.5, -8.5, 8.5);
+    const dir = Math.sign(mum.target - mum.x);
+    mum.x += dir * Math.min(mspeed * dt, Math.abs(mum.target - mum.x));
+    if (dir) mum.dir = dir;
+    mum.phase += dt * mspeed * 2.2;
+    mum.hopV -= 20 * dt; mum.hop = Math.max(0, mum.hop + mum.hopV * dt); if (mum.hop === 0) mum.hopV = Math.max(mum.hopV, 0);
+  }
+
+  // ---------- visuals (run even when paused so things look alive)
+  // father
+  const ds = lerp(dad.scale, active.big > 0 ? 1.6 : 1, Math.min(1, dt * 6));
+  dad.scale = ds;
+  dad.group.scale.setScalar(ds);
+  dad.group.position.x = dad.x;
+  [dad.tiltZ, dad.tiltZv] = spring(dad.tiltZ, dad.tiltZv, 60, 3.2, dt);
+  [dad.tiltX, dad.tiltXv] = spring(dad.tiltX, dad.tiltXv, 70, 3.5, dt);
+  dad.neck.rotation.z = clamp(dad.tiltZ, -.7, .7);
+  dad.neck.rotation.x = clamp(dad.tiltX, -.6, .6);
+  dad.throwT = Math.max(0, dad.throwT - dt);
+  const [la, ra] = dad.arms;
+  if (state === 'ready' && held) {
+    ra.rotation.x = lerp(ra.rotation.x, -2.7, dt * 10); ra.rotation.z = lerp(ra.rotation.z, .2, dt * 10);
+    held.mesh.position.set(dad.x + .62 * ds, 2.35 * ds, DAD_Z + .2);
+    held.mesh.rotation.set(0, Math.PI, 0);
+    held.flap += dt * 14;
+    held.wings[0].rotation.z = Math.sin(held.flap) * .5; held.wings[1].rotation.z = -Math.sin(held.flap) * .5;
+  } else {
+    const swing = dad.throwT > 0 ? -2.2 * (dad.throwT / .4) : Math.sin(t * 2) * .05;
+    ra.rotation.x = lerp(ra.rotation.x, swing, dt * 12); ra.rotation.z = lerp(ra.rotation.z, .12, dt * 8);
+  }
+  la.rotation.x = Math.sin(t * 2 + 1) * .05 - Math.abs(dad.vx) * .01;
+
+  // birds
+  const fire = active.fire > 0;
+  for (const b of birds) {
+    const near = clamp((b.z - 4) / (DAD_Z - 4), 0, 1);
+    const y = 1.25 + near * near * .9 + Math.sin(b.flap * .5) * .06;
+    b.mesh.position.set(b.x, y, b.z);
+    b.mesh.rotation.y = Math.atan2(b.vx, b.vz);
+    b.flap += dt * (state === 'play' ? 26 : 6);
+    b.wings[0].rotation.z = Math.sin(b.flap) * .9; b.wings[1].rotation.z = -Math.sin(b.flap) * .9;
+    if (fire && state === 'play' && Math.random() < .7) {
+      const e = new THREE.Sprite(emberMat.clone()); e.scale.setScalar(.35);
+      spawn(e, b.x + Math.random() * .3 - .15, y, b.z + Math.random() * .3 - .15, 0, 0, 0, .45, 'ember');
+    }
+  }
+  for (const m of Object.values(birdMats)) if (m !== birdMats.dark) m.emissive?.set(fire ? '#7a2400' : '#000000');
+
+  // pots rattle when a neighbour goes
+  for (const p of pots) if (p.alive && p.wob > 0) {
+    p.wob = Math.max(0, p.wob - dt);
+    p.group.rotation.z = Math.sin(p.wob * 60) * p.wob * .25;
+    p.group.rotation.x = Math.cos(p.wob * 50) * p.wob * .15;
+  }
+
+  // mother
+  mum.group.position.set(mum.x, mum.hop, MUM_Z);
+  mum.body.rotation.y = lerp(mum.body.rotation.y, mum.dir * .75, Math.min(1, dt * 8));
+  mum.head.userData.face.scale.x = mum.dir > 0 ? 1.012 : -1.012;  // her photo looks right; mirror it when she runs left
+  const sw = Math.sin(mum.phase);
+  mum.legs[0].rotation.x = sw * .9; mum.legs[1].rotation.x = -sw * .9;
+  mum.body.position.y = Math.abs(Math.cos(mum.phase)) * .12;
+  const [ml, mr] = mum.arms;
+  if (mum.throwT > 0) {
+    ml.rotation.set(-2.6, 0, 0); mr.rotation.set(-2.6, 0, 0);
+  } else if (mum.shock > 0) {
+    // hands flung up to the cheeks
+    ml.rotation.set(-2.5, 0, -.5); mr.rotation.set(-2.5, 0, .5);
+  } else {
+    ml.rotation.set(sw * .4, 0, -2.4 + Math.sin(t * 13) * .4);   // flapping above her head
+    mr.rotation.set(-sw * .4, 0, 2.4 + Math.cos(t * 13) * .4);
+  }
+  mum.neck.rotation.z = Math.sin(mum.phase * .5) * .12;
+  mum.neck.rotation.y = -mum.body.rotation.y * .8;   // body runs sideways, head stays turned to us
+  mum.neck.rotation.x = mum.shock > 0 ? -.25 : 0;
+  mum.bang.visible = mum.shock > 0;
+  mum.bang.scale.setScalar(.8 + mum.shock * .3);
+
+  updateParts(dt);
+
+  // power HUD
+  const pw = Object.keys(active).filter(k => active[k] > 0);
+  $('powers').innerHTML = pw.map(k => `<div class="pw">${POWERS[k].label}<i style="width:${active[k] / POWERS[k].time * 100}%"></i></div>`).join('');
+  if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('toast').classList.remove('show');
+
+  renderer.render(scene, camera);
+}
+
+buildPots(1);
+hud();
+frame();
+</script>
+</body>
+</html>
