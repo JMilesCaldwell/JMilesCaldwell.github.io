@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<!-- iPhone Safari has no full screen for pages: added to the home screen, it opens without browser bars -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Goed Huwelijk">
 <title>Goed Huwelijk</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
@@ -54,7 +58,7 @@
   #pad button.on { background:rgba(255,79,163,.55); color:#fff; }
   @media (hover:hover) and (pointer:fine) { #pad { display:none !important; } }
   #flash { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:7;
-    font-family:'Arial Black', Impact, sans-serif; font-style:italic; font-size:min(12vw,96px); -webkit-text-stroke:3px #1b0626; paint-order:stroke fill; }
+    font-family:'Arial Black', Impact, sans-serif; font-style:italic; font-size:min(12vw,96px,17vh); -webkit-text-stroke:3px #1b0626; paint-order:stroke fill; }
   #flash.white { background:rgba(255,255,255,.85); }
   #flash.busted { color:#3a7bff; text-shadow:0 0 24px rgba(58,123,255,.8); }
   #flash.passed { color:#ffd23f; text-shadow:0 0 24px rgba(255,79,163,.9); }
@@ -72,14 +76,17 @@
 
   #toast { position:fixed; top:100px; left:50%; transform:translateX(-50%); font-size:14px;
     padding:6px 14px; background:var(--slate); color:#fff; border-radius:3px; opacity:0;
-    transition:opacity .25s; pointer-events:none; z-index:5; }
+    transition:opacity .25s; pointer-events:none; z-index:5;
+    width:max-content; max-width:calc(100vw - 32px); text-align:center; }
   #toast.show { opacity:1; }
 
   #overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
     background:rgba(245,245,245,.55); z-index:10; }
   #overlay.hidden { display:none; }
   .card { background:#fff; border:1px solid var(--line); border-radius:4px; padding:34px 38px;
-    max-width:440px; width:calc(100% - 40px); box-shadow:0 2px 18px rgba(0,0,0,.06); }
+    max-width:440px; width:calc(100% - 40px); box-shadow:0 2px 18px rgba(0,0,0,.06);
+    max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); overflow-y:auto;
+    touch-action:pan-y; overscroll-behavior:contain; }   /* body blocks touch scrolling, the card may scroll */
   .card h1 { font-weight:300; font-size:30px; margin:0 0 4px; letter-spacing:.01em; }
   .card .meta { font-size:11px; text-transform:uppercase; letter-spacing:.14em; color:#7a8a8a; margin-bottom:18px; }
   .card p { font-size:14px; line-height:1.6; margin:0 0 14px; }
@@ -87,14 +94,45 @@
   .card button { margin-top:10px; font:inherit; font-size:14px; padding:9px 22px; background:var(--slate);
     color:#fff; border:0; border-radius:3px; cursor:pointer; }
 
-  #back { position:fixed; left:14px; bottom:12px; font-size:12px; color:var(--slate); text-decoration:none;
-    background:rgba(255,255,255,.85); border:1px solid var(--line); border-radius:3px; padding:5px 10px; z-index:5; }
+  #corner { position:fixed; left:14px; bottom:12px; display:flex; gap:8px; align-items:stretch; z-index:5; }
+  body.driving #corner { bottom:auto; top:14px; }   /* the touch pedals own the bottom while driving */
+  #back { font-size:12px; color:var(--slate); text-decoration:none;
+    background:rgba(255,255,255,.85); border:1px solid var(--line); border-radius:3px; padding:5px 10px; }
+  #fs { display:flex; align-items:center; justify-content:center; padding:0 8px; min-width:30px; cursor:pointer; color:var(--slate);
+    background:rgba(255,255,255,.85); border:1px solid var(--line); border-radius:3px; }
+  #fs svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; }
+  body.driving #fs { background:rgba(43,16,85,.55); border-color:#ff4fa3; color:#2de2d0; padding:0 10px; min-height:34px; }
 
   @media (max-width:560px) {
     #hud, #hud2 { gap:12px; font-size:12px; padding:7px 12px; }
     .paintbar i { width:56px; }
     #rooms { font-size:11px; min-width:130px; padding:6px 9px; }
     .card { padding:26px 24px; }
+    #toast { top:auto; bottom:130px; }   /* clear of the GTA HUD and the room list */
+    #pad { padding:0 10px; }
+    #pad div { gap:8px; }
+    #pad button { width:64px; height:64px; font-size:22px; }
+  }
+  /* the narrowest phones (320-360 wide) */
+  @media (max-width:360px) {
+    #hud, #hud2 { gap:8px; font-size:11px; padding:6px 9px; }
+    #hud span:nth-child(3) { display:none; }   /* Ronde: always 1 in Goed Huwelijk */
+    .paintbar i { width:40px; }
+    #gtime { font-size:32px; } #gmoney { font-size:21px; } #gstars { font-size:20px; } #gspeed { font-size:17px; }
+    .gbar { width:130px; }
+    .card.vice h1 { font-size:30px; }
+  }
+  /* phones on their side: little height, plenty of width */
+  @media (max-height:520px) {
+    .card { max-width:640px; padding:18px 26px; }
+    .card h1 { font-size:24px; }
+    .card.vice h1 { font-size:28px; }
+    .card .meta { margin-bottom:10px; }
+    .card p { font-size:13px; line-height:1.45; margin-bottom:9px; }
+    .card button { margin-top:4px; }
+    #gtime { font-size:28px; } #gmoney { font-size:19px; } #gstars { font-size:17px; } #gspeed { font-size:15px; }
+    .gbar { width:120px; margin-top:5px; }
+    #toast { top:auto; bottom:14px; max-width:40vw; }   /* between the touch buttons, clear of the room list */
   }
 </style>
 <script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
@@ -141,7 +179,7 @@
   </div>
 </div>
 
-<a id="back" href="../index.html">Imogen</a>
+<div id="corner"><a id="back" href="../index.html">Imogen</a><button id="fs" title="Volledig scherm (F)" aria-label="Volledig scherm"><svg viewBox="0 0 16 16"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/></svg></button></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -855,6 +893,31 @@ function setMuted(m) {
 setMuted(muted);
 $('mute').addEventListener('click', e => { e.stopPropagation(); setMuted(!muted); });
 
+/* ---------------- full screen: button bottom-left (top-left while driving) or F.
+   Standard API plus the webkit prefix for older iPads; where neither exists
+   (iPhone Safari) the button hides and the home-screen meta tags take over. */
+const docEl = document.documentElement;
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+const fsRequest = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+const fsExit = document.exitFullscreen || document.webkitExitFullscreen;
+const FS_IN = '<path d="M5 1v4H1M15 5h-4V1M11 15v-4h4M1 11h4v4"/>';
+const FS_OUT = '<path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/>';
+function toggleFullscreen() {
+  if (!fsRequest) return;
+  const r = fsElement() ? fsExit.call(document) : fsRequest.call(docEl, { navigationUI: 'hide' });
+  if (r && r.catch) r.catch(() => {});
+}
+function syncFullscreen() {
+  const on = !!fsElement();
+  $('fs').querySelector('svg').innerHTML = on ? FS_IN : FS_OUT;
+  $('fs').title = on ? 'Volledig scherm uit (F)' : 'Volledig scherm (F)';
+  setTimeout(resize, 60);   // some browsers report the new size a beat late
+}
+if (!fsRequest) $('fs').style.display = 'none';
+$('fs').addEventListener('click', e => { e.stopPropagation(); toggleFullscreen(); e.currentTarget.blur(); });
+document.addEventListener('fullscreenchange', syncFullscreen);
+document.addEventListener('webkitfullscreenchange', syncFullscreen);
+
 /* =====================================================================
    Game state
    ===================================================================== */
@@ -903,7 +966,7 @@ function launch() {
 }
 function newGame() {
   mode = 'pots';
-  stopEngine(); $('card').classList.remove('vice'); $('gta').style.display = 'none'; $('pad').style.display = 'none'; $('back').style.display = '';
+  stopEngine(); $('card').classList.remove('vice'); $('gta').style.display = 'none'; $('pad').style.display = 'none'; $('back').style.display = ''; document.body.classList.remove('driving');
   $('hud').style.display = ''; $('powers').style.display = '';
   $('hud2').style.display = 'none'; $('rooms').style.display = 'none';
   catReset();
@@ -1029,6 +1092,7 @@ window.addEventListener('keydown', e => {
     else if (!$('overlay').classList.contains('hidden')) $('go')?.click();
   }
   if (e.key === 'p' || e.key === 'P') togglePause();
+  if (e.key === 'f' || e.key === 'F') toggleFullscreen();
 });
 window.addEventListener('keyup', e => { keys[e.key] = false; });
 let pausedFrom = null;
@@ -2454,7 +2518,7 @@ function startDrive() {
   Object.assign(G, { x: 1.75, z: START_Z, h: 0, s: 0, steer: 0, spin: 0, stars: 0, time: DRIVE_TIME, lostT: 0, nextOncoming: 1.5, flash: 0 });
   for (const c of G.cams) c.fired = false;
   $('hud2').style.display = 'none'; $('rooms').style.display = 'none'; $('hud').style.display = 'none'; $('powers').style.display = 'none';
-  $('gta').style.display = ''; $('pad').style.display = ''; $('back').style.display = 'none';
+  $('gta').style.display = ''; $('pad').style.display = ''; $('back').style.display = 'none'; document.body.classList.add('driving');
   $('card').classList.add('vice');
   driveHud(); updateDriveVisuals(0);
   overlay(`<h1>GTA Oldebroek</h1><div class="meta">Ronde 3 · één straat, ${DRIVE_TIME} seconden</div>
