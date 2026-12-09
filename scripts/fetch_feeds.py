@@ -47,7 +47,7 @@ GROUPS = {
         # is platform-investico.nl; plain investico.nl does not resolve.
         ("Investico", "https://www.platform-investico.nl/feed"),
         ("Kanttekening", "https://dekanttekening.nl/feed/"),
-        ("OneWorld", "https://www.oneworld.nl/feed/"),
+        # OneWorld removed 2026-12-09: paywalled, same reason as FtM. Don't re-add.
     ]),
     "international": (8, [
         ("BBC", "https://feeds.bbci.co.uk/news/world/rss.xml"),
