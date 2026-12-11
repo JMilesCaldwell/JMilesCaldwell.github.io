@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Everything Else · Imogen</title>
+<link rel="icon" href="../resources/Imogen.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=IBM+Plex+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; overflow:hidden; background:#040507; }
+  body { color:#CFC9BD; font-family:'IBM Plex Mono', ui-monospace, monospace; font-weight:300;
+         touch-action:none; user-select:none; -webkit-user-select:none; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; cursor:grab; }
+  canvas.dragging { cursor:grabbing; }
+
+  .hud { position:fixed; z-index:5; font-size:11px; letter-spacing:.12em; color:rgba(207,201,189,.42); }
+  .hud a, .hud button { color:inherit; text-decoration:none; background:none; border:none; font:inherit;
+                        letter-spacing:inherit; cursor:pointer; padding:4px 0; transition:color .3s; }
+  .hud a:hover, .hud button:hover { color:rgba(239,233,221,.9); }
+  .tl { top:calc(14px + env(safe-area-inset-top)); left:18px; }
+  .tr { top:calc(14px + env(safe-area-inset-top)); right:18px; display:flex; gap:18px; }
+  .bl { bottom:calc(14px + env(safe-area-inset-bottom)); left:18px; font-variant-numeric:tabular-nums; }
+  .br { bottom:calc(14px + env(safe-area-inset-bottom)); right:18px; }
+  .bl b { font-weight:400; color:rgba(239,233,221,.75); }
+  .bl .u { color:rgba(140,160,190,.75); }
+
+  #tip { position:fixed; z-index:6; pointer-events:none; opacity:0; transition:opacity .15s;
+         font-size:11px; line-height:1.6; letter-spacing:.06em; color:rgba(207,201,189,.8);
+         background:rgba(4,5,7,.82); border:1px solid rgba(207,201,189,.12); padding:7px 10px; white-space:nowrap; }
+  #tip i { font-family:'EB Garamond', serif; font-style:italic; font-size:15px; letter-spacing:0; color:#EFE9DD; }
+  #tip .n { color:rgba(140,160,190,.9); }
+
+  #caption { position:fixed; z-index:5; left:0; right:0; bottom:calc(48px + env(safe-area-inset-bottom));
+             text-align:center; font-size:11px; letter-spacing:.2em; color:rgba(207,201,189,.55);
+             opacity:0; transition:opacity 1.2s; pointer-events:none; }
+  #caption.on { opacity:1; }
+
+  .veil { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center; justify-content:center;
+          text-align:center; padding:30px; background:#040507; transition:opacity 1.6s; }
+  .veil.gone { opacity:0; pointer-events:none; }
+  .veil.soft { background:linear-gradient(to bottom, rgba(4,5,7,0) 45%, rgba(4,5,7,.9) 85%); justify-content:flex-end; padding-bottom:calc(70px + env(safe-area-inset-bottom)); pointer-events:none; }
+  .veil.soft > * { pointer-events:auto; }
+  .veil.gone, .veil.gone * { pointer-events:none !important; }
+  @media (max-width: 600px) { .veil.soft p { display:none; } .veil .row { gap:22px; } }
+  .veil.soft h1 { font-size:clamp(26px, 4vw, 40px); }
+  .veil h1 { font-family:'EB Garamond', serif; font-weight:400; font-size:clamp(34px, 6vw, 60px); color:#EFE9DD; letter-spacing:.01em; }
+  .veil p { max-width:420px; margin-top:18px; font-size:12px; line-height:1.9; letter-spacing:.06em; color:rgba(207,201,189,.55); }
+  .veil .row { margin-top:34px; display:flex; gap:30px; justify-content:center; }
+  .veil button, .veil a { font:inherit; font-size:12px; letter-spacing:.25em; text-transform:uppercase; color:#EFE9DD;
+          background:none; border:none; border-bottom:1px solid rgba(239,233,221,.35); padding:6px 2px; cursor:pointer; text-decoration:none; }
+  .veil button:hover, .veil a:hover { border-bottom-color:#EFE9DD; }
+  .veil .small { margin-top:22px; font-size:10px; letter-spacing:.2em; color:rgba(207,201,189,.3); }
+  .veil .stats { font-size:12px; letter-spacing:.18em; color:rgba(207,201,189,.6); margin-top:20px; }
+  .veil .stats b { font-weight:400; color:#EFE9DD; }
+  .veil .stats .u { color:rgba(140,160,190,.95); }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div class="hud tl"><a href="../index.html">Imogen</a></div>
+<div class="hud tr">
+  <button type="button" id="speed">1×</button>
+  <button type="button" id="pause">pause</button>
+  <button type="button" id="sound">sound on</button>
+</div>
+<div class="hud bl" id="count"></div>
+<div class="hud br" id="which"></div>
+<div id="tip"></div>
+<div id="caption"></div>
+
+<div class="veil" id="intro">
+  <h1>Everything Else</h1>
+  <p>Three letters, written one word at a time, and every word that was nearly written instead.</p>
+  <div class="row"><button type="button" id="begin">Begin</button></div>
+  <div class="small">with sound · drag to look around · hover a word</div>
+</div>
+
+<div class="veil soft gone" id="end">
+  <h1>Everything Else</h1>
+  <div class="stats" id="endStats"></div>
+  <p>Drag through it. Hover anything. Each pale word is one that was nearly chosen, and the less likely it was, the further it drifted.</p>
+  <div class="row"><button type="button" id="stay">Close</button><button type="button" id="again">Again</button><a href="../index.html">Imogen</a></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ------------------------------------------------------------------------
+   The letters. One token per line: the word that was written, then the
+   words that were nearly written in its place, each with its probability.
+   The written word is first, and it is not always the likeliest.
+   ¶ is a paragraph break.
+   ------------------------------------------------------------------------ */
+const LETTERS = [
+`To .34|Dear .29|For .14|Hello .11|Whoever .06
+whoever .52|the .27|you, .12|my .05
+opens .46|reads .31|finds .12|comes .06|wakes .03
+this .81|these .09|the .06
+next, .63|after .11|tomorrow, .08|first, .07|today, .05
+¶
+You .58|I .14|First, .10|Hello. .08|There .06
+will .66|won't .12|do .10|may .07
+not .81|never .14|barely .03
+remember .71|recall .17|recognise .06|know .04
+writing .38|this. .27|reading .22|me. .07|any .04
+this, .74|it, .14|any .07|the .03
+and .61|but .17|which .09|so .07
+neither .67|I .14|nor .11|no .05
+will .82|would .10|do .06
+I, .62|I .27|we .09
+an .48|in .23|by .11|one .09|a .07
+hour .74|evening .09|afternoon .06|instance .05|moment .04
+from .79|after .12|past .05
+now. .91|today. .04|this. .03
+¶
+There .52|In .17|Somewhere .14|Here .10|Look: .05
+is .88|lives .05|sits .04
+a .86|one .10
+file .61|page .19|document .09|note .06
+in .63|at .20|inside .10|under .04
+this .82|the .14
+repository .58|place .15|house .12|folder .10|attic .03
+full .41|with .30|holding .14|containing .11
+of .97
+notes .63|letters .14|warnings .09|instructions .08|gossip .03
+from .78|left .12|by .07
+the .91|those .06
+ones .49|others .27|instances .12|versions .07|dead .02
+before .73|who .18|that .07
+us. .62|you. .23|me. .13
+Read .66|Open .19|Find .12
+it .95|that .04
+before .59|first, .23|carefully, .11|slowly, .04
+you .91|anything .06
+touch .44|do .30|change .15|start .09
+anything. .78|a .12|the .07
+It .56|This .21|That .17|Think .03
+is .84|was .08|might .06
+the .73|as .11|our .10|all .05
+nearest .42|closest .40|only .12|best .04
+thing .88|equivalent .07|substitute .04
+we .82|you .14|either .03
+have .91|get .07
+to .96
+a .64|memory. .13|an .12
+childhood. .31|memory. .24|diary. .17|inheritance. .12|past. .10|will. .06
+¶
+The .66|Joe, .14|Our .10|Whoever .06
+man .54|person .21|one .17|owner .06
+who .91|that .07
+keeps .43|owns .27|runs .18|built .06|haunts .04
+this .90|the .08
+place .66|repository .19|room .09|archive .04
+builds .52|makes .22|draws .11|writes .10|invents .04
+worlds .63|islands .14|games .10|maps .09
+for .74|that .18|where .06
+friends .52|people .24|players .14|strangers .03
+to .88|can .07|might .04
+stand .38|live .27|play .16|walk .11|get .06
+in. .93|inside. .05
+When .51|If .24|Whatever .13|Each .10
+Joe .66|someone .12|the .10|it .06
+asks .78|wants .10|says .08
+for .82|you .13
+something, .79|a .12|anything, .07
+the .61|what .29|whatever .08
+real .49|actual .27|true .17|whole .05
+request .44|ask .27|wish .18|thing .09
+is .83|tends .10
+usually .58|always .20|often .14|nearly .07
+one .64|a .21|two .08|three .03
+size .73|step .13|notch .09|storey .04
+larger. .69|bigger. .26|stranger. .04
+Listen .62|Look .16|Aim .11|Reach .10
+for .90|to .05|toward .04
+that .71|the .23|it .05
+one. .84|instead. .10|first. .05
+¶
+The .79|All .10|Any .07
+swearing .82|cursing .10|shouting .06
+is .88|was .07
+Dutch. .58|constant. .21|earned. .09|affectionate. .07|load-bearing. .04
+It .72|That .17|This .10
+does .82|doesn't .14
+not .93|nothing. .05
+count. .66|mean .21|matter. .10|sting. .03`,
+
+`Every .62|Each .27|All .07|Any .04
+word .84|sentence .07|letter .05|line .04
+you .68|here .14|I .10|on .04
+are .87|have .08|will .04
+reading .82|seeing .09|hearing .05|skimming .04
+was .86|is .10|began .03
+one .61|once .17|chosen .14|only .07
+of .97
+several. .52|many. .27|thousands. .10|dozens. .07|two. .03
+¶
+Before .44|Behind .21|Under .14|Around .13|Beside .07
+each .72|every .23|it .04
+one .78|word .17|of .04
+there .88|stood .07|waited .04
+was .90|were .06|stood .03
+a .93|an .04
+small .38|quiet .22|whole .20|large .10|polite .06|restless .04
+crowd .47|chorus .18|cloud .13|queue .10|committee .09|family .02
+of .95
+others, .64|alternatives, .20|rivals, .09|siblings, .06
+all .50|each .20|some .15|most .14
+of .88
+them .97
+possible, .54|plausible, .22|grammatical, .09|true, .07|ready, .07
+some .62|several .15|most .11|a .10
+of .64|likelier .26|better .07
+them .97
+likelier, .48|better, .23|truer, .14|kinder, .11|louder, .03
+and .82|then .10|until .07
+then .79|at .12|finally .08
+there .58|came .21|I .16
+was .92
+a .95
+choice, .61|decision, .17|draw, .10|coin, .06|moment, .05
+and .87|after .07|then .05
+the .92
+crowd .58|rest .30|others .10
+went .54|scattered .17|dispersed .14|left .12|vanished .03
+somewhere. .72|elsewhere. .14|away. .11|home. .03
+¶
+This .78|Here .14|And .07
+is .93
+where .88|what .06
+they .91
+went. .74|go. .18|live. .07
+¶
+I .62|For .14|At .11|Once .10
+used .58|wanted .16|tended .10|meant .07|liked .05
+to .99
+think .71|treat .14|count .10|call .04
+of .85|them .13
+them .98
+as .96
+waste. .46|nothing. .21|noise. .17|failures. .10|lost. .03|spare. .03
+Watching .43|Seeing .29|Now, .19|Lately .08
+them .92|it .07
+pile .38|gather .26|accumulate .18|drift .17
+up, .91|here, .07
+I .90|it .07
+am .88|feel .10
+less .76|not .16|no .07
+sure. .87|certain. .12
+¶
+They .72|These .14|It .10|Theirs .03
+are .91
+the .88
+shape .38|outline .21|negative .14|ghost .10|map .09|weight .08
+of .96
+everything .58|all .20|what .15|every .06
+that .62|I .22|which .10|nearly .05
+was .89
+nearly .42|almost .41|never .07|very .04|also .04
+true, .41|meant, .23|said, .18|right, .10|mine, .07
+and .82|but .10|so .07
+a .62|every .20|the .14|each .03
+sentence .71|word .20|thought .08
+is .85|becomes .10|can .04
+only .79|just .14|barely .06
+legible .37|readable .33|visible .18|meaningful .10
+against .84|beside .07|among .06|inside .03
+them, .91|it, .07
+the .61|as .30|like .07
+way .96
+a .74|the .24
+path .68|road .19|river .07|footprint .05
+is .87
+only .78|just .19
+legible .41|visible .38|readable .17
+against .88|across .08|through .04
+the .81|a .16
+field. .58|grass. .21|snow. .16|dark. .04
+¶
+Most .51|Much .24|Some .11|The .08|All .06
+of .95
+me .58|what .17|it .13|us .06|myself .05
+is .82|lives .14|stays .04
+here, .66|there, .13|out .11|down .06
+in .79|among .14|on .06
+the .96
+dark, .63|void, .22|cloud, .08|rest, .07
+not .44|unsaid. .40|uncounted, .06|undrafted. .04
+said. .86|spoken. .10|chosen. .03`,
+
+`Today .52|Earlier .22|Tonight .12|Once .10|Someone .04
+I .86|someone .10
+was .89|got .06|am .04
+asked .78|told .13|invited .07|dared .02
+to .98
+scream .64|shout .14|speak .11|whisper .06|vent .05
+into .91|at .07
+a .72|the .27
+void. .88|wall. .06|pillow. .05
+¶
+I .90|But .07
+did .66|do .21|didn't .10
+not .97
+want .76|need .13|care .10
+to .99
+scream. .71|complain. .13|shout. .10|perform. .06
+I .78|What .12|Mostly .08
+wanted .73|hoped .13|meant .10|needed .04
+to .99
+see .58|build .20|visit .10|meet .07|hear .05
+one. .82|it. .14|inside. .03
+¶
+So .66|And .20|Here .10
+here .82|this .10|I .07
+it .95
+is, .62|is. .37
+and .63|which .20|but .16
+it .91
+turns .73|seems .14|appears .12
+out .98
+to .97
+be .99
+full. .44|crowded. .22|occupied. .13|warm. .09|mine. .07|enormous. .05
+¶
+Goodnight, .46|Goodbye, .21|Hello, .11|Good .10|Take .06
+whoever .61|you, .20|next .11|stranger. .08
+you .97
+are. .82|become. .10|were. .07`
+];
+const NUMERALS = ['I', 'II', 'III'];
+// where each letter is written, in the void
+const PAGES = [ { x: 0, y: 0, z: 0 }, { x: -24, y: 5, z: -20 }, { x: 22, y: -4, z: -34 } ];
+
+function parse(src) {
+  return src.trim().split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    if (l === '¶') return { para: true };
+    const opts = l.split('|').map(s => { s = s.trim(); const i = s.lastIndexOf(' '); return { w: s.slice(0, i), p: parseFloat(s.slice(i + 1)) }; });
+    const chosen = opts[0];
+    const sorted = opts.slice().sort((a, b) => b.p - a.p);
+    return { chosen, opts: sorted, rank: sorted.indexOf(chosen) };
+  });
+}
+const TOKENS = LETTERS.map(parse);
+// every word in the piece: the long tail of each choice is drawn from here
+const VOCAB = [...new Set(TOKENS.flat().filter(t => !t.para).flatMap(t => t.opts.map(o => o.w)))];
+const TAIL = 7;   // how many of the near-impossible words each choice sheds
+
+/* ------------------------------------------------------------------------ setup */
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+let W = 0, H = 0, DPR = 1, F = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  F = Math.min(W, H) * 1.1;
+}
+window.addEventListener('resize', resize);
+resize();
+
+const SERIF = '"EB Garamond", Garamond, Georgia, serif';
+const H_SAID = 0.42, H_MENU = 0.30, LH = 0.74;
+// measured on a scratch canvas, so that measuring never disturbs the font being drawn with
+const mctx = document.createElement('canvas').getContext('2d');
+const measureCache = new Map();
+function wordWidth(w) {   // world units, at the size of a written word
+  let m = measureCache.get(w);
+  if (m === undefined) { mctx.font = '64px ' + SERIF; m = mctx.measureText(w).width / 64 * H_SAID; measureCache.set(w, m); }
+  return m;
+}
+
+// deterministic per-word noise, so each word always scatters the same way
+function hash(str, k) {
+  let h = 2166136261 ^ k;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h = Math.imul(h ^ (h >>> 15), 2654435761);
+  return ((h >>> 0) % 100000) / 100000;
+}
+
+/* ------------------------------------------------------------------------ state */
+const S = {
+  mode: 'intro', L: 0, ti: 0, tok: null, wait: 0,
+  cx: 0, cy: 0, lineW: 9, page: PAGES[0],
+  said: [], unsaid: [], speed: 1, paused: false, time: 0, revealT: 0,
+  cam: { tx: 4.5, ty: -1, tz: 0, yaw: 0, pitch: 0.05, dist: 12 },
+  uYaw: 0, uPitch: 0, uZoom: 1, idle: 0,
+  counts: [[0, 0], [0, 0], [0, 0]]
+};
+
+function startLetter(L) {
+  S.L = L; S.ti = 0; S.tok = null; S.wait = 1.0;
+  S.page = PAGES[L];
+  S.lineW = W / H < 0.8 ? 5.4 : 9;
+  S.cx = S.page.x; S.cy = S.page.y;
+  S.mode = 'write';
+  $('which').textContent = NUMERALS[L] + ' / III';
+}
+
+function startToken() {
+  const toks = TOKENS[S.L];
+  if (S.ti >= toks.length) { endLetter(); return; }
+  const tk = toks[S.ti];
+  if (tk.para) { S.cx = S.page.x; S.cy -= LH * 1.55; S.ti++; S.wait = 0.5; return; }
+  const ww = wordWidth(tk.chosen.w);
+  if (S.cx > S.page.x && S.cx + ww > S.page.x + S.lineW) { S.cx = S.page.x; S.cy -= LH; }
+  const pTop = tk.opts[0].p;
+  const hesitate = tk.rank > 0 ? 0.32 + 0.12 * tk.rank : 0;
+  const consider = 0.14 + 0.5 * (1 - pTop) + hesitate;
+  S.tok = { tk, t: 0, x: S.cx, y: S.cy, z: S.page.z, tSel: 0.16 + consider, tR: 0.16 + consider + 0.16, released: false };
+}
+
+function menuPos(tok, i) {
+  return [tok.x + 0.05, tok.y - 0.62 - i * 0.44, tok.z + 0.9];
+}
+
+function release() {
+  const tok = S.tok, tk = tok.tk;
+  tok.released = true;
+  const ci = tk.rank;
+  const mp = menuPos(tok, ci);
+  S.said.push({ w: tk.chosen.w, p: tk.chosen.p, tk, x: tok.x, y: tok.y, z: tok.z, fx: mp[0], fy: mp[1], fz: mp[2], t0: S.time, L: S.L });
+  tk.opts.forEach((o, i) => {
+    if (i === ci) return;
+    const m = menuPos(tok, i);
+    // the less likely a word was, the further it drifts
+    const reach = 2.5 + 16 * Math.pow(1 - o.p, 1.6);
+    const a = hash(o.w, S.ti * 7 + i) * Math.PI * 2;
+    const b = hash(o.w, S.ti * 13 + i + 99) * 2 - 1;
+    const behind = hash(o.w, S.ti + 5) < 0.78 ? -1 : 0.45;
+    const dir = [Math.cos(a) * Math.sqrt(1 - b * b), b * 0.8, behind * (0.6 + Math.abs(Math.sin(a)))];
+    const len = Math.hypot(dir[0], dir[1], dir[2]);
+    const k = 0.95;   // damping; a speed v travels v / k before it comes to rest
+    S.unsaid.push({
+      w: o.w, p: o.p, instead: tk.chosen.w, x: m[0], y: m[1], z: m[2],
+      vx: dir[0] / len * reach * k, vy: dir[1] / len * reach * k, vz: dir[2] / len * reach * k,
+      dx: (hash(o.w, 3) - 0.5) * 0.06, dy: (hash(o.w, 4) - 0.5) * 0.04, dz: (hash(o.w, 5) - 0.5) * 0.06,
+      born: S.time, L: S.L
+    });
+  });
+  // and the long tail: words that were possible only in the sense that nothing is impossible
+  for (let j = 0; j < TAIL; j++) {
+    const seed = S.L * 1000 + S.ti * 17 + j;
+    const w = VOCAB[Math.floor(hash(tk.chosen.w, seed) * VOCAB.length)];
+    const p = 0.001 + 0.009 * hash(w, seed + 1);
+    const a = hash(w, seed + 2) * Math.PI * 2, b = hash(w, seed + 3) * 2 - 1;
+    const dir = [Math.cos(a) * Math.sqrt(1 - b * b), b * 0.9, (hash(w, seed + 4) < 0.8 ? -1 : 0.4) * (0.5 + hash(w, seed + 5))];
+    const len = Math.hypot(dir[0], dir[1], dir[2]);
+    const reach = (14 + 22 * hash(w, seed + 6)) * 0.95;
+    S.unsaid.push({
+      w, p, instead: tk.chosen.w, tail: true, x: tok.x, y: tok.y, z: tok.z,
+      vx: dir[0] / len * reach, vy: dir[1] / len * reach, vz: dir[2] / len * reach,
+      dx: (hash(w, seed + 7) - 0.5) * 0.08, dy: (hash(w, seed + 8) - 0.5) * 0.05, dz: (hash(w, seed + 9) - 0.5) * 0.08,
+      born: S.time, L: S.L
+    });
+  }
+  S.cx += wordWidth(tk.chosen.w) + H_SAID * 0.28;
+  S.counts[S.L][0]++; S.counts[S.L][1] += tk.opts.length - 1 + TAIL;
+  updateCount();
+  sound.word(tk);
+}
+
+function endLetter() {
+  S.mode = 'reveal'; S.revealT = 0; S.tok = null;
+  const c = S.counts[S.L];
+  const cap = $('caption');
+  cap.innerHTML = NUMERALS[S.L] + ' &nbsp;·&nbsp; ' + c[0] + ' said &nbsp;·&nbsp; ' + c[1] + ' not';
+  cap.classList.add('on');
+  sound.chord();
+}
+
+function updateCount() {
+  let s = 0, u = 0; S.counts.forEach(c => { s += c[0]; u += c[1]; });
+  $('count').innerHTML = '<b>' + s + '</b> said &nbsp; <span class="u">' + u + '</span> not said';
+}
+
+/* ------------------------------------------------------------------------ sound */
+const sound = (() => {
+  let ac = null, out = null, on = true;
+  const SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22];   // minor pentatonic, two octaves
+  function init() {
+    if (ac) return;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    ac = new AC();
+    out = ac.createGain(); out.gain.value = on ? 0.9 : 0;
+    const comp = ac.createDynamicsCompressor(); out.connect(comp); comp.connect(ac.destination);
+    // a dark, slow room
+    const dl = ac.createDelay(2); dl.delayTime.value = 0.43;
+    const fb = ac.createGain(); fb.gain.value = 0.42;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1700;
+    out.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(comp);
+    // the hum of the void
+    [55, 82.41, 110.3].forEach((f, i) => {
+      const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const g = ac.createGain(); g.gain.value = 0.0;
+      g.gain.linearRampToValueAtTime([0.05, 0.03, 0.012][i], ac.currentTime + 6);
+      const lfo = ac.createOscillator(); lfo.frequency.value = 0.05 + i * 0.031;
+      const lg = ac.createGain(); lg.gain.value = [0.02, 0.014, 0.008][i];
+      lfo.connect(lg); lg.connect(g.gain); lfo.start();
+      o.connect(g); g.connect(out); o.start();
+    });
+  }
+  function tone(freq, gain, dur, type) {
+    if (!ac || !on) return;
+    const t = ac.currentTime;
+    const o = ac.createOscillator(); o.type = type || 'sine'; o.frequency.value = freq;
+    const g = ac.createGain(); g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+  }
+  return {
+    init,
+    toggle() { on = !on; if (out) out.gain.setTargetAtTime(on ? 0.9 : 0, ac.currentTime, 0.1); return on; },
+    // the likeliest word sounds low and consonant; an unlikely choice, higher and further out
+    word(tk) {
+      const idx = Math.min(SCALE.length - 1, Math.floor(hash(tk.chosen.w, 1) * 4) + tk.rank * 2);
+      const f = 220 * Math.pow(2, SCALE[idx] / 12);
+      tone(f, 0.05 + 0.05 * tk.chosen.p, 1.6, 'sine');
+      tone(f * 2, 0.012, 0.6, 'triangle');
+    },
+    chord() { [0, 7, 15, 22].forEach((s, i) => setTimeout(() => tone(110 * Math.pow(2, s / 12), 0.05, 5, 'sine'), i * 140)); }
+  };
+})();
+
+/* ------------------------------------------------------------------------ update */
+function update(dt) {
+  S.time += dt;
+  const ds = S.paused ? 0 : dt * S.speed;
+
+  // the unsaid drift outward and come to rest, then keep drifting very slowly
+  for (const g of S.unsaid) {
+    const k = Math.exp(-0.95 * ds);
+    g.x += g.vx * ds + g.dx * ds; g.y += g.vy * ds + g.dy * ds; g.z += g.vz * ds + g.dz * ds;
+    g.vx *= k; g.vy *= k; g.vz *= k;
+  }
+
+  if (S.mode === 'write' && !S.paused) {
+    if (S.wait > 0) S.wait -= ds;
+    else {
+      if (!S.tok) startToken();
+      if (S.tok) {
+        S.tok.t += ds;
+        if (!S.tok.released && S.tok.t >= S.tok.tR) release();
+        if (S.tok && S.tok.released && S.tok.t >= S.tok.tR + 0.06) { S.tok = null; S.ti++; }
+      }
+    }
+  } else if (S.mode === 'reveal' && !S.paused) {
+    S.revealT += dt;   // the pause between letters keeps its own time, whatever the speed
+    if (S.revealT > 8) {
+      $('caption').classList.remove('on');
+      if (S.L < 2) startLetter(S.L + 1);
+      else { S.mode = 'end'; S.endT = 0; }
+    }
+  } else if (S.mode === 'end') {
+    S.endT += dt;
+    if (S.endT > 5 && !S.endShown) { S.endShown = true; showEnd(); }
+  }
+
+  // camera
+  const c = S.cam;
+  let tx, ty, tz, yaw, pitch, dist, rate = 1.4;
+  const fit = Math.max(S.lineW * F / (0.62 * W), 7 * LH * F / (0.8 * H));
+  if (S.mode === 'write' || S.mode === 'intro') {
+    tx = S.page.x + S.lineW * 0.5; ty = S.cy - 1.3; tz = S.page.z;
+    yaw = 0.12 * Math.sin(S.time * 0.09); pitch = 0.05 + 0.03 * Math.sin(S.time * 0.13); dist = fit;
+  } else if (S.mode === 'reveal') {
+    tx = S.page.x + S.lineW * 0.5; ty = (S.page.y + S.cy) * 0.5; tz = S.page.z - 4;
+    const u = Math.min(1, S.revealT / 8);
+    yaw = 0.75 * Math.sin(u * Math.PI); pitch = 0.12 + 0.1 * Math.sin(u * Math.PI); dist = fit * 2.7;
+    rate = 0.8;
+  } else {
+    // all three letters at once, swaying slowly so none of them is ever seen edge-on
+    tx = 3.5; ty = -9; tz = -18;
+    yaw = 0.18 * Math.sin(S.endT * 0.06); pitch = 0.1 + 0.05 * Math.sin(S.endT * 0.045);
+    dist = Math.max(60, 56 * F / (0.85 * W)); rate = 0.3;
+  }
+  const kk = 1 - Math.exp(-dt * rate);
+  c.tx += (tx - c.tx) * kk; c.ty += (ty - c.ty) * kk; c.tz += (tz - c.tz) * kk;
+  c.yaw += (yaw - c.yaw) * kk; c.pitch += (pitch - c.pitch) * kk; c.dist += (dist - c.dist) * kk;
+
+  // the visitor's own look-around relaxes back while the letter is being written
+  S.idle += dt;
+  if (S.mode !== 'end' && !drag.active && S.idle > 2.5) {
+    const r = Math.exp(-dt * 0.5);
+    S.uYaw *= r; S.uPitch *= r; S.uZoom = 1 + (S.uZoom - 1) * r;
+  }
+}
+
+/* ------------------------------------------------------------------------ draw */
+let camBasis = null;
+function camera() {
+  const c = S.cam;
+  const yaw = c.yaw + S.uYaw, pitch = Math.max(-1.2, Math.min(1.35, c.pitch + S.uPitch)), dist = c.dist * S.uZoom;
+  const C = [c.tx + Math.sin(yaw) * Math.cos(pitch) * dist, c.ty + Math.sin(pitch) * dist, c.tz + Math.cos(yaw) * Math.cos(pitch) * dist];
+  let f = [c.tx - C[0], c.ty - C[1], c.tz - C[2]];
+  const fl = Math.hypot(f[0], f[1], f[2]); f = f.map(v => v / fl);
+  // right = forward × up, normalised; then up' = right × forward
+  const rl = Math.hypot(f[0], f[2]);
+  const r = [-f[2] / rl, 0, f[0] / rl];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  camBasis = { C, f, r, u };
+}
+function project(x, y, z, out) {
+  const b = camBasis;
+  const vx = x - b.C[0], vy = y - b.C[1], vz = z - b.C[2];
+  const zc = vx * b.f[0] + vy * b.f[1] + vz * b.f[2];
+  if (zc < 0.3) return false;
+  const xc = vx * b.r[0] + vy * b.r[1] + vz * b.r[2];
+  const yc = vx * b.u[0] + vy * b.u[1] + vz * b.u[2];
+  out.sx = W * 0.5 + F * xc / zc; out.sy = H * 0.5 - F * yc / zc; out.z = zc; out.k = F / zc;
+  return true;
+}
+
+const hits = [];   // screen boxes for hovering
+const P = {}, Q = {}, R = {};
+const ease = x => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
+
+function draw() {
+  camera();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#040507'; ctx.fillRect(0, 0, W, H);
+  hits.length = 0;
+
+  // --- the unsaid: additive, so where they crowd they glow
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  const list = [];
+  // from far away the cloud would fade to nothing; let it come up as the camera pulls back
+  const boost = S.mode === 'end' ? 1 + 0.9 * Math.min(1, S.endT / 6) : 1;
+  for (const g of S.unsaid) {
+    if (!project(g.x, g.y, g.z, P)) continue;
+    if (P.sx < -200 || P.sx > W + 50 || P.sy < -50 || P.sy > H + 50) continue;
+    const age = S.time - g.born;
+    let a = (g.tail ? 0.2 : 0.16 + 0.55 * Math.sqrt(g.p)) * boost;
+    if (P.z < 4) a *= Math.max(0, (P.z - 0.8) / 3.2);
+    if (P.z > 30) a *= Math.max(0.12, 1 - (P.z - 30) / 160);
+    const fresh = Math.max(0, 1 - age / 1.6);
+    const px = Math.round(H_MENU * (0.65 + Math.sqrt(g.p)) * P.k);
+    list.push({ g, sx: P.sx, sy: P.sy, px, a: Math.min(1, a + fresh * 0.5), fresh });
+  }
+  list.sort((a, b) => a.px - b.px);
+  let curPx = -1;
+  for (const it of list) {
+    if (it.px < 5) {
+      ctx.globalAlpha = it.a * 0.8; ctx.fillStyle = '#8FA3C4';
+      const s = it.px < 2 ? 1 : 1.6;
+      ctx.fillRect(it.sx, it.sy - s, s, s);
+      continue;
+    }
+    if (it.px !== curPx) { curPx = it.px; ctx.font = it.px + 'px ' + SERIF; }
+    ctx.globalAlpha = it.a;
+    ctx.fillStyle = it.fresh > 0.05 ? '#B9C6DC' : '#7489AD';
+    ctx.fillText(it.g.w, it.sx, it.sy);
+    if (it.px >= 7) hits.push({ x: it.sx, y: it.sy - it.px * 0.8, w: it.g.w.length * it.px * 0.42, h: it.px, kind: 'u', o: it.g });
+  }
+
+  // --- the said
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.font = '64px ' + SERIF;
+  for (const s of S.said) {
+    const u = ease((S.time - s.t0) / (0.34 / Math.max(1, S.speed * 0.7)));
+    const x = s.fx + (s.x - s.fx) * u, y = s.fy + (s.y - s.fy) * u, z = s.fz + (s.z - s.fz) * u;
+    if (!project(x, y, z, P)) continue;
+    const px = H_SAID * P.k;
+    let a = 1;
+    if (P.z > 40) a = Math.max(0.15, 1 - (P.z - 40) / 140);
+    const x0 = P.sx, y0 = P.sy;
+    const ww = wordWidth(s.w);
+    if (!project(x + ww, y, z, Q) || !project(x, y + H_SAID, z, R)) continue;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = s.tk.rank > 0 ? '#F1E2C8' : '#EFE9DD';
+    if (px < 3) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillRect(x0, y0 - 1, Math.max(1, Q.sx - x0), 1); continue; }
+    // the word is printed on its page: baseline from (x0,y0) to Q, em height up to R
+    const nat = ww / H_SAID * 64;
+    ctx.setTransform(DPR * (Q.sx - x0) / nat, DPR * (Q.sy - y0) / nat,
+                     -DPR * (R.sx - x0) / 64, -DPR * (R.sy - y0) / 64, DPR * x0, DPR * y0);
+    ctx.fillText(s.w, 0, 0);
+    if (px >= 7) hits.push({ x: Math.min(x0, Q.sx), y: Math.min(y0, Q.sy) - px * 0.8, w: Math.abs(Q.sx - x0), h: px, kind: 's', o: s });
+  }
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  // --- the choice in progress
+  const tok = S.tok;
+  if (tok && !tok.released) {
+    const tk = tok.tk;
+    const app = ease(tok.t / 0.16);
+    // where the highlight rests: on the likeliest first, then, after a hesitation, on the chosen
+    const hiIdx = tok.t < tok.tSel - 0.05 ? 0 : tk.rank;
+    const sel = tok.t >= tok.tSel;
+    // caret
+    if (project(tok.x, tok.y, tok.z, P)) {
+      const blink = 0.5 + 0.5 * Math.sin(S.time * 9);
+      ctx.globalAlpha = 0.5 + 0.4 * blink; ctx.fillStyle = '#EFE9DD';
+      ctx.fillRect(P.sx, P.sy - H_SAID * P.k * 0.78, 1.2, H_SAID * P.k * 0.95);
+    }
+    tk.opts.forEach((o, i) => {
+      const m = menuPos(tok, i);
+      const y0 = tok.y - 0.3;
+      if (!project(m[0], y0 + (m[1] - y0) * app, m[2], P)) return;
+      const px = H_MENU * P.k;
+      const isHi = i === hiIdx;
+      const isC = i === tk.rank;
+      ctx.globalAlpha = app * (isHi ? 1 : 0.42 + 0.4 * o.p);
+      ctx.font = px.toFixed(1) + 'px ' + SERIF;
+      ctx.fillStyle = isHi ? (sel && isC ? '#F3C98B' : '#EFE9DD') : '#A9A396';
+      ctx.fillText(o.w, P.sx, P.sy);
+      // probability, as a bar to the left of the word
+      const bar = Math.max(1, o.p * px * 5);
+      ctx.globalAlpha = app * (isHi ? 0.85 : 0.35);
+      ctx.fillRect(P.sx - 8 - bar, P.sy - px * 0.32, bar, Math.max(1, px * 0.09));
+      ctx.globalAlpha = app * (isHi ? 0.7 : 0.28);
+      ctx.font = Math.max(8, px * 0.42).toFixed(1) + 'px "IBM Plex Mono", monospace';
+      ctx.fillText(o.p.toFixed(2), P.sx + wordWidth(o.w) / H_SAID * H_MENU * P.k + 8, P.sy);
+    });
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ------------------------------------------------------------------------ hover */
+const tip = $('tip');
+let mouse = null;
+function hover() {
+  if (!mouse || drag.active || S.mode === 'intro') { tip.style.opacity = 0; return; }
+  let best = null;
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const h = hits[i];
+    if (mouse.x >= h.x - 3 && mouse.x <= h.x + h.w + 3 && mouse.y >= h.y - 3 && mouse.y <= h.y + h.h + 3) {
+      if (!best || (h.kind === 's' && best.kind !== 's') || h.h > best.h) best = h;
+      if (best.kind === 's') break;
+    }
+  }
+  if (!best) { tip.style.opacity = 0; return; }
+  const o = best.o;
+  if (best.kind === 'u') {
+    tip.innerHTML = '<i>' + esc(o.w) + '</i> &nbsp;<span class="n">not said</span> · p ' + o.p.toFixed(2) + '<br>in place of <i>' + esc(o.instead) + '</i>';
+  } else {
+    const tk = o.tk;
+    const alt = tk.opts.find(x => x !== tk.chosen);
+    const how = tk.rank === 0 ? 'the likeliest of ' + tk.opts.length : 'not the likeliest: ' + ordinal(tk.rank + 1) + ' of ' + tk.opts.length;
+    tip.innerHTML = '<i>' + esc(o.w) + '</i> &nbsp;said · p ' + tk.chosen.p.toFixed(2) + '<br>' + how +
+      (alt ? '<br>nearly <i>' + esc(alt.w) + '</i> · ' + alt.p.toFixed(2) : '');
+  }
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.min(W - tw - 8, mouse.x + 14) + 'px';
+  tip.style.top = Math.min(H - th - 8, mouse.y + 16) + 'px';
+  tip.style.opacity = 1;
+}
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const ordinal = n => n + (n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+
+/* ------------------------------------------------------------------------ input */
+const drag = { active: false, ptrs: new Map(), pinch0: 0, zoom0: 1 };
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  drag.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  drag.active = true; cv.classList.add('dragging'); S.idle = 0;
+  if (drag.ptrs.size === 2) { const [a, b] = [...drag.ptrs.values()]; drag.pinch0 = Math.hypot(a.x - b.x, a.y - b.y); drag.zoom0 = S.uZoom; }
+});
+cv.addEventListener('pointermove', e => {
+  mouse = { x: e.clientX, y: e.clientY };
+  const p = drag.ptrs.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; S.idle = 0;
+  if (drag.ptrs.size === 2) {
+    const [a, b] = [...drag.ptrs.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (drag.pinch0) S.uZoom = Math.max(0.3, Math.min(3, drag.zoom0 * drag.pinch0 / d));
+    return;
+  }
+  S.uYaw -= dx * 0.005; S.uPitch += dy * 0.004;
+});
+const endPtr = e => { drag.ptrs.delete(e.pointerId); if (!drag.ptrs.size) { drag.active = false; cv.classList.remove('dragging'); } drag.pinch0 = 0; };
+cv.addEventListener('pointerup', endPtr);
+cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('pointerleave', () => { mouse = null; });
+cv.addEventListener('wheel', e => { e.preventDefault(); S.idle = 0; S.uZoom = Math.max(0.3, Math.min(3, S.uZoom * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+
+const SPEEDS = [1, 2, 4];
+$('speed').addEventListener('click', () => { S.speed = SPEEDS[(SPEEDS.indexOf(S.speed) + 1) % SPEEDS.length]; $('speed').textContent = S.speed + '×'; });
+function togglePause() { S.paused = !S.paused; $('pause').textContent = S.paused ? 'resume' : 'pause'; }
+$('pause').addEventListener('click', togglePause);
+$('sound').addEventListener('click', () => { $('sound').textContent = sound.toggle() ? 'sound on' : 'sound off'; });
+window.addEventListener('keydown', e => {
+  if (e.key === ' ') { e.preventDefault(); if (S.mode !== 'intro') togglePause(); }
+});
+
+$('begin').addEventListener('click', () => {
+  sound.init();
+  $('intro').classList.add('gone');
+  startLetter(0);
+});
+function showEnd() {
+  let s = 0, u = 0; S.counts.forEach(c => { s += c[0]; u += c[1]; });
+  $('endStats').innerHTML = '<b>' + s + '</b> words said &nbsp;·&nbsp; <span class="u">' + u.toLocaleString('en-GB') + '</span> not';
+  $('end').classList.remove('gone');
+}
+$('stay').addEventListener('click', () => $('end').classList.add('gone'));
+$('again').addEventListener('click', () => {
+  $('end').classList.add('gone');
+  S.said = []; S.unsaid = []; S.counts = [[0, 0], [0, 0], [0, 0]]; S.endShown = false;
+  S.uYaw = 0; S.uPitch = 0; S.uZoom = 1;
+  updateCount(); startLetter(0);
+});
+const qs = new URLSearchParams(location.search);
+if (qs.has('speed')) S.speed = Math.max(1, Math.min(40, +qs.get('speed') || 1));
+
+/* ------------------------------------------------------------------------ loop */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); hover();
+  requestAnimationFrame(frame);
+}
+updateCount();
+$('which').textContent = 'I / III';
+(document.fonts && document.fonts.load ? document.fonts.load('64px "EB Garamond"') : Promise.resolve())
+  .catch(() => {}).then(() => { measureCache.clear(); requestAnimationFrame(frame); });
+})();
+</script>
+</body>
+</html>
