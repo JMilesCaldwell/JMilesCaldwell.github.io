@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Ana / Kata · Imogen</title>
+<link rel="icon" href="../resources/Imogen.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --slate:#2F4F4F; --muted:#708090; --soft:#5F6F7F; --line:#E8E8E8; --paper:#FFFFFF;
+    --ana:#C9805E; --kata:#57789B;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; overflow:hidden; background:#F4F4F2; }
+  body {
+    font-family:'Inter', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    color:var(--slate); -webkit-font-smoothing:antialiased;
+    touch-action:none; user-select:none; -webkit-user-select:none;
+  }
+  #gl { position:fixed; inset:0; width:100%; height:100%; display:block; cursor:grab; }
+  #gl.dragging { cursor:grabbing; }
+
+  /* ---------- top bar ---------- */
+  .navbar {
+    position:fixed; top:0; left:0; right:0; z-index:10;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:14px 22px; background:rgba(255,255,255,.82);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .navbar a, .navbar button {
+    font:inherit; font-size:.85rem; font-weight:500; letter-spacing:.3px; color:#36454F;
+    text-decoration:none; background:none; border:none; cursor:pointer;
+    border-bottom:2px solid transparent; padding:2px 0;
+  }
+  .navbar a:hover, .navbar button:hover { border-bottom-color:var(--slate); }
+  .navbar .title { font-size:.8rem; font-weight:500; letter-spacing:3px; text-transform:uppercase; color:var(--muted); }
+
+  /* ---------- wall label ---------- */
+  .label {
+    position:fixed; z-index:9; left:22px; top:74px; width:330px;
+    background:rgba(255,255,255,.94); border:1px solid var(--line); border-radius:6px;
+    box-shadow:0 4px 16px rgba(47,79,79,.06); padding:22px 24px 18px;
+    max-height:calc(100% - 330px); overflow-y:auto; touch-action:pan-y;
+  }
+  .label .num { font-size:.72rem; letter-spacing:2.5px; text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
+  .label h2 { font-size:1.45rem; font-weight:300; letter-spacing:-.3px; line-height:1.2; }
+  .label .meta { font-size:.78rem; color:var(--muted); margin:8px 0 14px; line-height:1.55; }
+  .label p { font-size:.88rem; font-weight:300; color:var(--soft); line-height:1.7; }
+  .label .nav { display:flex; justify-content:space-between; align-items:center; margin-top:16px; padding-top:12px; border-top:1px solid var(--line); }
+  .label .nav button {
+    font:inherit; font-size:.8rem; font-weight:500; color:#36454F; background:none; border:none;
+    cursor:pointer; padding:4px 0; border-bottom:2px solid transparent; letter-spacing:.3px;
+  }
+  .label .nav button:hover { border-bottom-color:var(--slate); }
+  .label .nav .count { font-size:.75rem; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .label .fold { display:none; }
+
+  /* ---------- tint legend ---------- */
+  .legend {
+    position:fixed; z-index:9; right:22px; top:74px;
+    background:rgba(255,255,255,.9); border:1px solid var(--line); border-radius:6px;
+    padding:10px 14px; font-size:.72rem; color:var(--muted); letter-spacing:.3px;
+  }
+  .legend .bar { width:150px; height:6px; border-radius:3px; margin:6px 0 4px;
+    background:linear-gradient(90deg, var(--kata), #EDEDEA 50%, var(--ana)); }
+  .legend .ends { display:flex; justify-content:space-between; }
+
+  /* ---------- foot: contact strip + controls ---------- */
+  .foot {
+    position:fixed; z-index:9; left:0; right:0; bottom:0;
+    padding:12px 22px calc(14px + env(safe-area-inset-bottom));
+    background:rgba(255,255,255,.86); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    border-top:1px solid var(--line);
+  }
+  .strip-wrap { position:relative; max-width:900px; margin:0 auto; }
+  .strip-cap { display:flex; justify-content:space-between; font-size:.68rem; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+  .strip { display:grid; grid-template-columns:repeat(9, 1fr); gap:6px; position:relative; }
+  .frame {
+    aspect-ratio:1/1; border:1px solid var(--line); border-radius:3px; cursor:pointer; position:relative;
+    background:transparent;
+  }
+  .frame:hover { border-color:#BFC6C6; }
+  .frame canvas { position:absolute; inset:0; width:100%; height:100%; border-radius:2px; display:block; }
+  .frame span { position:absolute; left:4px; bottom:2px; font-size:.6rem; color:#9AA5A5; font-variant-numeric:tabular-nums; }
+  .marker { position:absolute; top:-5px; bottom:-5px; width:1px; background:var(--slate); pointer-events:none; }
+  .marker::before { content:''; position:absolute; top:-3px; left:-3px; width:7px; height:7px; border-radius:50%; background:var(--slate); }
+
+  .controls {
+    max-width:900px; margin:12px auto 0; display:flex; align-items:center; gap:18px; flex-wrap:wrap;
+    font-size:.78rem; color:var(--soft);
+  }
+  .wctl { display:flex; align-items:center; gap:10px; flex:1 1 280px; }
+  .wctl label { letter-spacing:1.5px; text-transform:uppercase; font-size:.68rem; color:var(--muted); white-space:nowrap; }
+  .wval { font-variant-numeric:tabular-nums; width:52px; text-align:right; color:var(--slate); font-weight:500; }
+  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; height:22px; background:transparent; touch-action:none; }
+  input[type=range]::-webkit-slider-runnable-track { height:2px; background:linear-gradient(90deg, var(--kata), #D8D8D4 50%, var(--ana)); }
+  input[type=range]::-moz-range-track { height:2px; background:linear-gradient(90deg, var(--kata), #D8D8D4 50%, var(--ana)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:16px; height:16px; margin-top:-7px; border-radius:50%; background:#fff; border:1.5px solid var(--slate); }
+  input[type=range]::-moz-range-thumb { width:14px; height:14px; border-radius:50%; background:#fff; border:1.5px solid var(--slate); }
+
+  .group { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .group .gl { letter-spacing:1.5px; text-transform:uppercase; font-size:.68rem; color:var(--muted); margin-right:4px; }
+  .chip {
+    font:inherit; font-size:.74rem; color:var(--soft); background:#fff; border:1px solid var(--line);
+    border-radius:20px; padding:4px 10px; cursor:pointer; letter-spacing:.3px; font-variant-numeric:tabular-nums;
+  }
+  .chip.on { background:var(--slate); color:#fff; border-color:var(--slate); }
+  .chip.w4.on { background:#3F5F6F; }
+
+  /* ---------- about ---------- */
+  .about {
+    position:fixed; inset:0; z-index:20; display:none; align-items:center; justify-content:center;
+    background:rgba(244,244,242,.75); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    padding:20px; touch-action:pan-y;
+  }
+  .about.open { display:flex; }
+  .about .card {
+    background:#fff; border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(47,79,79,.12);
+    max-width:560px; max-height:100%; overflow-y:auto; padding:40px 44px; touch-action:pan-y;
+  }
+  .about .sub { font-size:.75rem; letter-spacing:2.5px; text-transform:uppercase; color:var(--muted); margin-bottom:10px; }
+  .about h1 { font-size:2.2rem; font-weight:300; letter-spacing:-.8px; margin-bottom:18px; }
+  .about p { font-size:.93rem; font-weight:300; color:var(--soft); line-height:1.8; margin-bottom:14px; }
+  .about .keys { font-size:.8rem; color:var(--muted); line-height:1.9; border-top:1px solid var(--line); padding-top:14px; margin-top:6px; }
+  .about .keys b { font-weight:500; color:var(--slate); }
+  .about .divider { width:60px; height:1px; background:#D3D3D3; margin:22px 0; }
+  .about button.enter {
+    font:inherit; font-size:.9rem; font-weight:500; color:#36454F; background:none; border:none; cursor:pointer;
+    border-bottom:2px solid var(--slate); padding:6px 0; margin-top:10px; letter-spacing:.5px;
+  }
+
+  .err { position:fixed; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:40px; color:var(--muted); font-weight:300; }
+
+  /* ---------- narrow screens ---------- */
+  @media (max-width: 760px) {
+    .navbar { padding:12px 16px; }
+    .navbar .title { letter-spacing:2px; font-size:.72rem; }
+    .legend { display:none; }
+    .label { left:12px; right:12px; top:58px; width:auto; padding:14px 16px 12px; max-height:46%; }
+    .label h2 { font-size:1.15rem; }
+    .label.folded .meta, .label.folded p { display:none; }
+    .label.folded .nav { margin-top:8px; padding-top:8px; }
+    .label .fold { display:inline; }
+    .foot { padding:10px 12px calc(10px + env(safe-area-inset-bottom)); }
+    .strip { gap:3px; }
+    .frame span { display:none; }
+    .controls { gap:10px; margin-top:10px; }
+    .chip { padding:4px 8px; font-size:.7rem; }
+    .about .card { padding:28px 24px; }
+    .about h1 { font-size:1.7rem; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gl"></canvas>
+<div class="err" id="err">This room needs WebGL, which this browser has declined to provide.</div>
+
+<div class="navbar">
+  <a href="../index.html">Imogen</a>
+  <span class="title">Ana / Kata</span>
+  <button id="aboutBtn" type="button">About</button>
+</div>
+
+<div class="label" id="label">
+  <div class="num" id="lNum">Exhibit I</div>
+  <h2 id="lTitle">—</h2>
+  <div class="meta" id="lMeta"></div>
+  <p id="lText"></p>
+  <div class="nav">
+    <button type="button" id="prev">← Previous</button>
+    <span class="count"><span id="lCount">1 / 6</span> <button type="button" class="fold" id="fold" style="margin-left:8px">Text</button></span>
+    <button type="button" id="next">Next →</button>
+  </div>
+</div>
+
+<div class="legend">
+  Surface tint · continuation beyond the slice
+  <div class="bar"></div>
+  <div class="ends"><span>kata</span><span>straight through</span><span>ana</span></div>
+</div>
+
+<div class="foot">
+  <div class="strip-wrap">
+    <div class="strip-cap"><span>← Kata</span><span>Nine slices along w</span><span>Ana →</span></div>
+    <div class="strip" id="strip"></div>
+    <div class="marker" id="marker"></div>
+  </div>
+  <div class="controls">
+    <div class="wctl">
+      <label for="w">Slice w</label>
+      <input type="range" id="w" min="-1.2" max="1.2" step="0.001" value="0">
+      <span class="wval" id="wval">+0.000</span>
+      <button type="button" class="chip on" id="drift">Drift</button>
+    </div>
+    <div class="group" id="planes"><span class="gl">Turn in</span></div>
+    <div class="group"><span class="gl">Drag</span>
+      <button type="button" class="chip on" id="drag3">3D</button>
+      <button type="button" class="chip w4" id="drag4">4D</button>
+    </div>
+  </div>
+</div>
+
+<div class="about" id="about">
+  <div class="card">
+    <div class="sub">Imogen · A room in four dimensions</div>
+    <h1>Ana / Kata</h1>
+    <p>Every exhibit in this room is four-dimensional. The room itself is a hyperplane: a three-dimensional slice through a four-dimensional space, as a sheet of paper is a slice through ours. What stands on the plinth is whatever the slice happens to cut.</p>
+    <p>Move the slice along the fourth axis, towards <em>ana</em> or towards <em>kata</em>, the names Charles Howard Hinton gave the two directions in 1888, and the cross-section changes. Turn the object in one of its six planes of rotation and it changes again. Nothing on the plinth deforms. It only passes through.</p>
+    <p>The tint records what cannot be seen. Where a surface is warm, the object continues from that point towards ana; where it is cool, towards kata; where it is white, it runs straight on through the slice. The strip at the foot of the screen shows nine slices side by side, so that the whole of the fourth axis is in view at once.</p>
+    <div class="divider"></div>
+    <div class="keys">
+      <b>Drag</b> to walk around the plinth; switch Drag to <b>4D</b> to turn the object through w by hand.<br>
+      <b>Scroll</b> or <b>pinch</b> to step closer. <b>↑ ↓</b> move the slice, <b>← →</b> change exhibit, <b>space</b> toggles drift.<br>
+      Tap a frame in the strip to move the slice there.
+    </div>
+    <button type="button" class="enter" id="enter">Enter the room →</button>
+  </div>
+</div>
+
+<script id="fs" type="x-shader/x-fragment">
+precision highp float;
+uniform vec4  uView;     // viewport x, y, w, h in device pixels
+uniform vec3  uCamPos;
+uniform vec3  uCamTgt;
+uniform float uW;        // position of the slice along w
+uniform mat4  uRot;      // rotation in R4
+uniform int   uEx;       // exhibit index
+uniform vec4  uC;        // Julia parameter
+uniform float uThumb;    // 1.0 when drawing a contact-strip frame
+uniform float uTime;
+uniform float uShift;   // vertical offset of the image centre, for the panels
+
+const vec3  OC = vec3(0.0, 1.38, 0.0);   // centre of the exhibit, world units
+const float OS = 0.6;                    // world units per unit of R4
+const float BR = 0.80;                   // bounding radius, world units
+const vec3  LDIR = vec3(-0.48, 0.80, 0.36);
+
+// ---------------------------------------------------------------- R4 shapes
+float sdPent(vec2 p, float r) {
+  const vec3 k = vec3(0.809016994, 0.587785252, 0.726542528);
+  p.x = abs(p.x);
+  p -= 2.0 * min(dot(vec2(-k.x, k.y), p), 0.0) * vec2(-k.x, k.y);
+  p -= 2.0 * min(dot(vec2( k.x, k.y), p), 0.0) * vec2( k.x, k.y);
+  p -= vec2(clamp(p.x, -r * k.z, r * k.z), r);
+  return length(p) * sign(p.y);
+}
+
+float hash4(vec4 c) { return fract(sin(dot(c, vec4(12.9898, 78.233, 37.719, 4.581))) * 43758.5453); }
+
+// I. the 32 edges of a 4-cube
+float tessEdges(vec4 q) {
+  vec4 a = abs(q) - vec4(0.56);
+  vec4 a2 = a * a;
+  vec4 m = max(a, 0.0); vec4 m2 = m * m;
+  float s = a2.x + a2.y + a2.z + a2.w;
+  float d = min(min(s - a2.x + m2.x, s - a2.y + m2.y), min(s - a2.z + m2.z, s - a2.w + m2.w));
+  return sqrt(d) - 0.085;
+}
+// II. the 24-cell (facets |xi| + |xj| <= k)
+float cell24(vec4 q) {
+  vec4 a = abs(q);
+  float d = max(max(max(a.x + a.y, a.x + a.z), max(a.x + a.w, a.y + a.z)), max(a.y + a.w, a.z + a.w));
+  return (d - 1.0) * 0.70710678 - 0.015;
+}
+// III. tiger: thickened product of two circles in orthogonal planes
+float tiger(vec4 q) {
+  return length(vec2(length(q.xy) - 0.56, length(q.zw) - 0.56)) - 0.2;
+}
+// IV. 5,5-duoprism
+float duoprism(vec4 q) {
+  float d1 = sdPent(q.xy, 0.55);
+  float d2 = sdPent(q.zw, 0.55);
+  return length(max(vec2(d1, d2), 0.0)) + min(max(d1, d2), 0.0) - 0.02;
+}
+// V. foam: a lattice of 4-balls inside a 4-ball
+float foam(vec4 q) {
+  const float sp = 0.42;
+  vec4 c = floor(q / sp + 0.5);
+  vec4 r = q - c * sp;
+  vec4 ar = abs(r);
+  // a lower bound for every neighbour: the way out of this cell, plus the gap no ball fills
+  float wall = 0.5 * sp - max(max(ar.x, ar.y), max(ar.z, ar.w)) + 0.02;
+  float outside = max(wall, length(q) - 1.16);
+  if (length(c * sp) > 0.95) return outside;
+  float h = hash4(c);
+  float rad = (0.11 + 0.08 * h) * (0.86 + 0.14 * sin(uTime * 0.7 + h * 6.2832));
+  return min(length(r) - rad, wall);
+}
+// VI. quaternion Julia set
+float julia(vec4 q) {
+  vec4 z = q; float md2 = 1.0; float mz2 = dot(z, z);
+  for (int i = 0; i < 12; i++) {
+    md2 *= 4.0 * mz2;
+    z = vec4(z.x * z.x - dot(z.yzw, z.yzw), 2.0 * z.x * z.yzw) + uC;
+    mz2 = dot(z, z);
+    if (mz2 > 256.0) break;   // a generous bailout keeps the distance estimate smooth
+  }
+  return 0.25 * sqrt(mz2 / md2) * log(mz2);
+}
+
+float obj4(vec4 q) {
+  if (uEx == 0) return tessEdges(q);
+  if (uEx == 1) return cell24(q);
+  if (uEx == 2) return tiger(q);
+  if (uEx == 3) return duoprism(q);
+  if (uEx == 4) return foam(q);
+  return julia(q * 1.45) / 1.45;
+}
+
+// distance in our slice: a lower bound, since the slice is a subset of the solid
+float obj(vec3 p, float w) {
+  vec4 q = uRot * vec4((p - OC) / OS, w);
+  return obj4(q) * OS;
+}
+
+// ---------------------------------------------------------------- the room
+float plinth(vec3 p) {
+  vec3 d = abs(p - vec3(0.0, 0.28, 0.0)) - vec3(0.42, 0.28, 0.42);
+  return length(max(d, 0.0)) + min(max(d.x, max(d.y, d.z)), 0.0) - 0.008;
+}
+
+vec2 map(vec3 p) {
+  float b = length(p - OC) - BR;
+  float dO = b > 0.15 ? b : obj(p, uW);
+  if (uThumb > 0.5) return vec2(dO, 2.0);
+  vec2 res = vec2(p.y, 0.0);
+  float dp = plinth(p);
+  if (dp < res.x) res = vec2(dp, 1.0);
+  if (dO < res.x) res = vec2(dO, 2.0);
+  return res;
+}
+
+vec3 calcNormal(vec3 p) {
+  const vec2 e = vec2(1.0, -1.0) * 0.0007;
+  return normalize(e.xyy * map(p + e.xyy).x + e.yyx * map(p + e.yyx).x +
+                   e.yxy * map(p + e.yxy).x + e.xxx * map(p + e.xxx).x);
+}
+
+// gradient of the exhibit in (x, y, z, w) of the world: its w part is the tint
+vec4 grad4(vec3 p) {
+  float e = uEx == 5 ? 0.0025 : 0.0008;
+  float d0 = obj(p, uW);
+  return vec4(obj(p + vec3(e, 0, 0), uW) - d0,
+              obj(p + vec3(0, e, 0), uW) - d0,
+              obj(p + vec3(0, 0, e), uW) - d0,
+              (obj(p, uW + e / OS) - d0));
+}
+
+// The exhibit's distance is measured in R4, so it is small wherever the object lies just
+// beyond the slice in w. A wide penumbra would let those unseen parts cast shade into the
+// room; a narrow one keeps the shadows to what is actually here.
+float softShadow(vec3 ro, vec3 rd) {
+  float res = 1.0; float t = 0.02;
+  for (int i = 0; i < 80; i++) {
+    float h = map(ro + rd * t).x;
+    if (h < 0.0005) return 0.0;
+    res = min(res, 22.0 * h / t);
+    t += clamp(h, 0.015, 0.2);
+    if (t > 5.0) break;
+  }
+  res = clamp(res, 0.0, 1.0);
+  return res * res * (3.0 - 2.0 * res);
+}
+
+float calcAO(vec3 p, vec3 n) {
+  float o = 0.0, s = 1.0;
+  for (int i = 0; i < 5; i++) {
+    float h = 0.015 + 0.09 * float(i);
+    o += (h - map(p + n * h).x) * s;
+    s *= 0.72;
+  }
+  return clamp(1.0 - 1.7 * o, 0.0, 1.0);
+}
+
+vec3 tintFor(float tw) {
+  vec3 base = vec3(0.86, 0.855, 0.84);
+  vec3 ana  = vec3(0.86, 0.42, 0.24);
+  vec3 kata = vec3(0.22, 0.38, 0.64);
+  float k = smoothstep(0.03, 0.95, abs(tw));
+  return mix(base, tw > 0.0 ? ana : kata, k * 0.82);
+}
+
+void main() {
+  vec2 frag = gl_FragCoord.xy - uView.xy;
+  vec2 uv = (frag - 0.5 * uView.zw) / min(uView.z, uView.w);
+  uv.y -= uShift;
+  bool thumb = uThumb > 0.5;
+  vec3 bgc = thumb ? vec3(0.985) : vec3(0.957, 0.957, 0.948);
+
+  vec3 ro = uCamPos;
+  vec3 f = normalize(uCamTgt - ro);
+  vec3 r = normalize(cross(f, vec3(0.0, 1.0, 0.0)));
+  vec3 u = cross(r, f);
+  vec3 rd = normalize(uv.x * r + uv.y * u + (thumb ? 2.6 : 2.0) * f);
+
+  // vignette of the room: a soft pale floor glow toward the horizon
+  vec3 col = bgc;
+
+  float tmax = 40.0;
+  if (rd.y < 0.0 && !thumb) tmax = min(tmax, -ro.y / rd.y + 0.01);
+  // skip rays that never meet the bounding sphere (all of a thumbnail's misses)
+  vec3 oc = ro - OC;
+  float bb = dot(oc, rd); float cc = dot(oc, oc) - BR * BR;
+  float disc = bb * bb - cc;
+  if (thumb && disc < 0.0) { gl_FragColor = vec4(bgc, 1.0); return; }
+
+  float t = 0.0; vec2 h = vec2(1.0, -1.0); bool hit = false;
+  float stepK = uEx == 4 ? 0.7 : 0.9;
+  for (int i = 0; i < 150; i++) {
+    vec3 p = ro + rd * t;
+    h = map(p);
+    if (abs(h.x) < 0.0006 * t + 0.0003) { hit = true; break; }
+    t += h.x * stepK;
+    if (t > tmax) break;
+    if (thumb && i > 90) break;
+  }
+
+  if (hit) {
+    vec3 p = ro + rd * t;
+    vec3 n; vec3 alb; float tw = 0.0;
+    if (h.y > 1.5) {
+      vec4 g = grad4(p);
+      n = normalize(g.xyz + vec3(0.0, 1e-6, 0.0));
+      tw = g.w / (length(g) + 1e-6);
+      alb = tintFor(tw);
+    } else if (h.y > 0.5) {
+      n = calcNormal(p); alb = vec3(0.80);
+    } else {
+      n = vec3(0.0, 1.0, 0.0); alb = vec3(0.80);
+    }
+    vec3 L = normalize(LDIR);
+    if (thumb) {
+      float dif = 0.5 + 0.5 * dot(n, L);
+      float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+      col = alb * (0.30 + 0.85 * dif) + 0.12 * rim;
+      col = pow(clamp(col, 0.0, 1.0), vec3(0.4545));
+    } else {
+      float dif = max(dot(n, L), 0.0);
+      float sh = dif > 0.001 ? softShadow(p + n * 0.003, L) : 0.0;
+      float ao = calcAO(p, n);
+      if (h.y > 1.5) ao = mix(1.0, ao, 0.55);
+      float sky = 0.55 + 0.45 * n.y;
+      float bounce = clamp(-n.y, 0.0, 1.0) * 0.25;
+      vec3 lin = 1.05 * dif * sh * vec3(1.0, 0.98, 0.94)
+               + 0.55 * sky * ao * vec3(0.94, 0.97, 1.0)
+               + bounce * ao * vec3(1.0, 0.98, 0.95);
+      col = alb * lin;
+      if (h.y > 1.5) {
+        vec3 hv = normalize(L - rd);
+        col += 0.35 * pow(max(dot(n, hv), 0.0), 60.0) * sh;
+        float fr = pow(1.0 - max(dot(n, -rd), 0.0), 4.0);
+        col += 0.10 * fr * ao;
+      }
+      col = pow(clamp(col, 0.0, 1.0), vec3(0.4545));
+      // the floor dissolves into the white of the room
+      if (h.y < 0.5) {
+        float fog = 1.0 - exp(-0.006 * t * t);
+        col = mix(col, bgc, fog);
+      }
+    }
+  } else if (!thumb) {
+    // faint horizon line where floor meets wall, lost in the haze
+    col = bgc - 0.012 * exp(-abs(rd.y) * 40.0);
+  }
+
+  gl_FragColor = vec4(col, 1.0);
+}
+</script>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------------------------------------------------------------- catalogue
+  const EXHIBITS = [
+    { title: 'Tesseract',
+      meta: 'Edges of the 4-cube · 16 vertices, 32 edges, 24 square faces, 8 cubic cells',
+      text: 'The thirty-two edges of a four-dimensional cube, thickened so that they have something to show. Our space passes through the frame like a pane of glass through scaffolding: what reaches us is a scatter of points and rods that meet, part, and close into the outline of an ordinary cube only when the slice lies square against one of the eight cells.' },
+    { title: 'Icositetrachoron',
+      meta: 'The 24-cell · 24 vertices, 96 edges, 96 triangular faces, 24 octahedral cells',
+      text: 'The one regular solid in four dimensions with no counterpart in three. It is self-dual: its vertices sit where the centres of its cells would sit, turned. Its sections are octahedra, cuboctahedra and their truncations; each is a faultless polyhedron, and none of them is the object.' },
+    { title: 'Tiger',
+      meta: 'A circle in the xy-plane times a circle in the zw-plane, thickened · R₁ = R₂ = 0.56, r = 0.20',
+      text: 'Two circles, each in a plane the other cannot see, multiplied into a flat torus and then given thickness. The result is a kind of torus of tori. Its sections arrive as pairs of rings, which drift together as the slice moves, touch, fuse and pinch shut.' },
+    { title: 'Pentagonal duoprism',
+      meta: '5,5-duoprism · 25 vertices, 50 edges, 35 faces, 10 pentagonal prism cells',
+      text: 'The product of two pentagons. Its ten cells are pentagonal prisms, joined in two rings of five that pass through each other like links of a chain without touching. Turned in the planes that mix the two pentagons, it yields solids with no name: wedges, slanted prisms, pentagons sheared into one another.' },
+    { title: 'Foam',
+      meta: 'A hypercubic lattice of 4-balls within a 4-ball of radius 1 · radii slowly varying',
+      text: 'A crate of four-dimensional marbles. Each one, as our space moves through it, appears as a point, swells into a sphere, reaches its full size and shrinks back to nothing. Neighbours that seem to rise out of empty air were there all along, a short distance away in a direction that has no gesture.' },
+    { title: 'Julia set over the quaternions',
+      meta: 'Filled Julia set of z ↦ z² + c, z and c quaternions · c drifting',
+      text: 'The iteration that draws the familiar Julia sets on the complex plane, carried over to the quaternions, which have four components and multiply without commuting. The set lives whole in four dimensions; every published picture of it is a slice like this one. The parameter c moves, so the object also changes in time: a fifth axis, if one is counting.' }
+  ];
+  const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+  const PLANES = [['xw', 0, 3], ['yw', 1, 3], ['zw', 2, 3], ['xy', 0, 1], ['xz', 0, 2], ['yz', 1, 2]];
+  const SPEED = [0.21, 0.13, 0.17, 0.11, 0.09, 0.15];
+  const STRIP_N = 9, W_MIN = -1.2, W_MAX = 1.2;
+
+  // ---------------------------------------------------------------- state
+  const S = {
+    ex: 0, w: 0, drift: true, driftT: 0,
+    on: [true, false, true, false, false, false],
+    ang: [0.4, 0.2, 0.0, 0.0, 0.3, 0.0],
+    yaw: 0.65, pitch: 0.2, dist: 6.0,
+    drag4: false, idle: 0,
+    trans: null, wOff: 0,
+    scale: Math.min(window.devicePixelRatio || 1, 1.25),
+    time: 0
+  };
+  const qs = new URLSearchParams(location.search);
+  if (qs.has('ex')) S.ex = Math.max(0, Math.min(5, (+qs.get('ex') | 0)));
+
+  // ---------------------------------------------------------------- GL setup
+  const canvas = document.getElementById('gl');
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' });
+  if (!gl) { document.getElementById('err').style.display = 'flex'; return; }
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }'));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, document.getElementById('fs').textContent));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const U = {};
+  ['uView', 'uCamPos', 'uCamTgt', 'uW', 'uRot', 'uEx', 'uC', 'uThumb', 'uTime', 'uShift'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+
+  // ---------------------------------------------------------------- R4 rotation
+  function rotation() {
+    // product of Givens rotations, built row-major then handed over column-major
+    let M = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    PLANES.forEach(([, i, j], k) => {
+      const a = S.ang[k]; if (!a) return;
+      const c = Math.cos(a), s = Math.sin(a);
+      for (let r = 0; r < 4; r++) {
+        const mi = M[r][i], mj = M[r][j];
+        M[r][i] = mi * c - mj * s;
+        M[r][j] = mi * s + mj * c;
+      }
+    });
+    const out = new Float32Array(16);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) out[c * 4 + r] = M[r][c];
+    return out;
+  }
+
+  // ---------------------------------------------------------------- UI
+  const $ = id => document.getElementById(id);
+  const strip = $('strip'), marker = $('marker'), wIn = $('w'), wVal = $('wval');
+  const frames = [];
+  for (let i = 0; i < STRIP_N; i++) {
+    const w = W_MIN + (W_MAX - W_MIN) * i / (STRIP_N - 1);
+    const d = document.createElement('div');
+    d.className = 'frame'; d.dataset.w = w;
+    d.innerHTML = '<canvas></canvas><span>' + (w >= 0 ? '+' : '−') + Math.abs(w).toFixed(1) + '</span>';
+    d.addEventListener('click', () => { setDrift(false); S.w = w; syncW(); });
+    strip.appendChild(d); frames.push(d);
+  }
+  const planesEl = $('planes');
+  PLANES.forEach(([name], k) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip' + (S.on[k] ? ' on' : '');
+    b.textContent = name;
+    b.title = 'Rotate in the ' + name + '-plane';
+    b.addEventListener('click', () => { S.on[k] = !S.on[k]; b.classList.toggle('on', S.on[k]); });
+    planesEl.appendChild(b);
+  });
+
+  function setDrift(v) { S.drift = v; $('drift').classList.toggle('on', v); }
+  $('drift').addEventListener('click', () => { setDrift(!S.drift); if (S.drift) S.driftT = Math.asin(Math.max(-1, Math.min(1, S.w / 0.78))) / 0.22; });
+  wIn.addEventListener('input', () => { setDrift(false); S.w = +wIn.value; syncW(); });
+  function syncW() {
+    wIn.value = S.w;
+    wVal.textContent = (S.w >= 0 ? '+' : '−') + Math.abs(S.w).toFixed(3);
+    const f0 = frames[0].getBoundingClientRect(), f1 = frames[STRIP_N - 1].getBoundingClientRect();
+    const wr = strip.parentElement.getBoundingClientRect();
+    const x0 = f0.left + f0.width / 2, x1 = f1.left + f1.width / 2;
+    const x = x0 + (x1 - x0) * (S.w - W_MIN) / (W_MAX - W_MIN);
+    marker.style.left = (x - wr.left) + 'px';
+    marker.style.top = (f0.top - wr.top - 5) + 'px';
+    marker.style.height = (f0.height + 10) + 'px';
+  }
+
+  $('drag3').addEventListener('click', () => { S.drag4 = false; $('drag3').classList.add('on'); $('drag4').classList.remove('on'); });
+  $('drag4').addEventListener('click', () => { S.drag4 = true; $('drag4').classList.add('on'); $('drag3').classList.remove('on'); });
+
+  function showLabel() {
+    const e = EXHIBITS[S.ex];
+    $('lNum').textContent = 'Exhibit ' + NUMERALS[S.ex];
+    $('lTitle').textContent = e.title;
+    $('lMeta').textContent = e.meta;
+    $('lText').textContent = e.text;
+    $('lCount').textContent = (S.ex + 1) + ' / ' + EXHIBITS.length;
+    const u = new URL(location.href); u.searchParams.set('ex', S.ex);
+    history.replaceState(null, '', u);
+  }
+  // Changing exhibit: the old one leaves our space towards ana, the new one arrives from kata.
+  function go(dir) {
+    if (S.trans) return;
+    S.trans = { t: 0, dir, to: (S.ex + dir + EXHIBITS.length) % EXHIBITS.length, swapped: false };
+  }
+  $('prev').addEventListener('click', () => go(-1));
+  $('next').addEventListener('click', () => go(1));
+  $('fold').addEventListener('click', () => $('label').classList.toggle('folded'));
+  if (window.innerWidth <= 760) $('label').classList.add('folded');
+
+  const about = $('about');
+  $('aboutBtn').addEventListener('click', () => about.classList.add('open'));
+  $('enter').addEventListener('click', () => { about.classList.remove('open'); try { localStorage.setItem('anakata-seen', '1'); } catch (e) {} });
+  about.addEventListener('click', e => { if (e.target === about) about.classList.remove('open'); });
+  try { if (!localStorage.getItem('anakata-seen')) about.classList.add('open'); } catch (e) { about.classList.add('open'); }
+
+  // ---------------------------------------------------------------- input
+  const ptrs = new Map(); let pinch0 = 0, dist0 = 0;
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvas.classList.add('dragging'); S.idle = 0;
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = S.dist; }
+  });
+  canvas.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY; S.idle = 0;
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch0 > 0) S.dist = Math.max(2.2, Math.min(9, dist0 * pinch0 / d));
+      return;
+    }
+    if (S.drag4 || e.shiftKey || (e.buttons & 2)) {
+      S.ang[0] += dx * 0.008;   // horizontal drag turns x into w
+      S.ang[1] += dy * 0.008;   // vertical drag turns y into w
+    } else {
+      S.yaw -= dx * 0.006;
+      S.pitch = Math.max(-0.12, Math.min(1.25, S.pitch + dy * 0.005));
+    }
+  });
+  const up = e => { ptrs.delete(e.pointerId); if (!ptrs.size) canvas.classList.remove('dragging'); pinch0 = 0; };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault(); S.idle = 0;
+    S.dist = Math.max(2.2, Math.min(9, S.dist * Math.exp(e.deltaY * 0.0012)));
+  }, { passive: false });
+  window.addEventListener('keydown', e => {
+    if (about.classList.contains('open')) { if (e.key === 'Escape' || e.key === 'Enter') about.classList.remove('open'); return; }
+    if (e.target === wIn && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+    if (e.key === 'ArrowLeft') go(-1);
+    else if (e.key === 'ArrowRight') go(1);
+    else if (e.key === 'ArrowUp' || e.key === 'w') { setDrift(false); S.w = Math.min(W_MAX, S.w + 0.03); syncW(); }
+    else if (e.key === 'ArrowDown' || e.key === 's') { setDrift(false); S.w = Math.max(W_MIN, S.w - 0.03); syncW(); }
+    else if (e.key === ' ') { e.preventDefault(); $('drift').click(); }
+    else return;
+    e.preventDefault();
+  });
+
+  // ---------------------------------------------------------------- render
+  let W = 0, H = 0;
+  function resize() {
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    const nw = Math.max(1, Math.round(cw * S.scale)), nh = Math.max(1, Math.round(ch * S.scale));
+    if (nw !== W || nh !== H) { W = canvas.width = nw; H = canvas.height = nh; }
+    syncW();
+  }
+  window.addEventListener('resize', resize);
+
+  const fixedC = qs.has('c') ? qs.get('c').split(',').map(Number) : null;
+  function julC(t) {
+    if (fixedC) return fixedC;
+    // c wanders slowly around a point where the set is knotted rather than a blob
+    const base = [-0.125, -0.256, 0.847, 0.0895];
+    const k = [0.5, 3.9, 1.4, 1.1], f = [1.2, 1.7, 1.3, 2.5];
+    return base.map((v, i) => v + 0.07 * Math.sin(k[i] + t * 0.11 * f[i]));
+  }
+
+  function draw() {
+    const yaw = S.yaw, pitch = S.pitch;
+    const tgt = [0, 1.08, 0];
+    const cam = [tgt[0] + Math.sin(yaw) * Math.cos(pitch) * S.dist,
+                 tgt[1] + Math.sin(pitch) * S.dist + 0.25,
+                 tgt[2] + Math.cos(yaw) * Math.cos(pitch) * S.dist];
+    gl.uniformMatrix4fv(U.uRot, false, rotation());
+    gl.uniform1i(U.uEx, S.ex);
+    gl.uniform4fv(U.uC, julC(S.time));
+    gl.uniform1f(U.uTime, S.time);
+
+    // the room
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, W, H);
+    gl.uniform4f(U.uView, 0, 0, W, H);
+    gl.uniform3fv(U.uCamPos, cam);
+    gl.uniform3fv(U.uCamTgt, tgt);
+    gl.uniform1f(U.uW, S.w + S.wOff);
+    gl.uniform1f(U.uThumb, 0);
+    // centre the exhibit in the space left between the top bar and the foot panel
+    // on narrow screens the folded label spans the width, so the free space starts below it
+    const cssW = canvas.clientWidth, cssH = canvas.clientHeight;
+    const lab = $('label').getBoundingClientRect();
+    let top = document.querySelector('.navbar').getBoundingClientRect().bottom;
+    if (lab.width > cssW * 0.6) top = Math.max(top, lab.bottom);
+    const bottom = document.querySelector('.foot').getBoundingClientRect().top;
+    gl.uniform1f(U.uShift, ((cssH - bottom) - top) * 0.5 / Math.min(cssW, cssH));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform1f(U.uShift, 0);
+
+    // the contact strip: same object, same view direction, nine values of w
+    const oc = [0, 1.38, 0];
+    const dx = cam[0] - oc[0], dy = cam[1] - oc[1], dz = cam[2] - oc[2];
+    const dl = Math.hypot(dx, dy, dz), td = 4.3;
+    gl.uniform3f(U.uCamPos, oc[0] + dx / dl * td, oc[1] + dy / dl * td, oc[2] + dz / dl * td);
+    gl.uniform3fv(U.uCamTgt, oc);
+    gl.uniform1f(U.uThumb, 1);
+    gl.enable(gl.SCISSOR_TEST);
+    const cr = canvas.getBoundingClientRect();
+    const sx = W / cr.width, sy = H / cr.height;
+    for (const f of frames) {
+      const r = f.getBoundingClientRect();
+      const x = Math.round((r.left - cr.left + 1) * sx), w = Math.round((r.width - 2) * sx);
+      const h = Math.round((r.height - 2) * sy), y = Math.round(H - (r.bottom - cr.top - 1) * sy);
+      if (w < 2 || h < 2) continue;
+      gl.viewport(x, y, w, h); gl.scissor(x, y, w, h);
+      gl.uniform4f(U.uView, x, y, w, h);
+      gl.uniform1f(U.uW, +f.dataset.w + S.wOff);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // the frame sits under the frosted panel, so lift its pixels into the frame's own canvas
+      const fc = f.firstChild;
+      if (fc.width !== w || fc.height !== h) { fc.width = w; fc.height = h; }
+      fc.getContext('2d').drawImage(canvas, x, H - y - h, w, h, 0, 0, w, h);
+    }
+  }
+
+  // keep the frame time near 20 ms by adjusting the render resolution
+  let last = performance.now(), avg = 16, settle = 0;
+  const maxScale = Math.min(window.devicePixelRatio || 1, 1.5);
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    S.time += dt;
+    avg = avg * 0.92 + dt * 1000 * 0.08;
+    if (++settle > 30) {
+      if (avg > 26 && S.scale > 0.35) { S.scale = Math.max(0.35, S.scale * 0.85); settle = 0; resize(); }
+      else if (avg < 14 && S.scale < maxScale) { S.scale = Math.min(maxScale, S.scale * 1.08); settle = 0; resize(); }
+    }
+
+    PLANES.forEach((_, k) => { if (S.on[k]) S.ang[k] += SPEED[k] * dt; });
+    if (S.drift) { S.driftT += dt; S.w = 0.78 * Math.sin(S.driftT * 0.22); syncW(); }
+    S.idle += dt;
+    if (S.idle > 6 && !ptrs.size) S.yaw += dt * 0.05 * Math.min(1, (S.idle - 6) / 3);
+
+    if (S.trans) {
+      const T = S.trans; T.t += dt / 1.7;
+      const ease = x => x * x * (3 - 2 * x);
+      if (T.t < 0.5) S.wOff = ease(T.t * 2) * 2.6 * T.dir;
+      else {
+        if (!T.swapped) { T.swapped = true; S.ex = T.to; showLabel(); }
+        S.wOff = -(1 - ease(Math.min(1, (T.t - 0.5) * 2))) * 2.6 * T.dir;
+      }
+      if (T.t >= 1) { S.trans = null; S.wOff = 0; }
+    }
+
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  showLabel();
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
