@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Borobudur</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  /* Imogen: the monument is shown as an object in a white room; the chrome is wall text. */
+  :root { --slate:#2F4F4F; --line:#E8E8E8; --bg:#F2F1EE; --mute:#7a8a8a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg);
+    font-family:'Inter', -apple-system, 'Helvetica Neue', Arial, sans-serif; color:var(--slate);
+    -webkit-user-select:none; user-select:none; }
+  #stage { position:fixed; inset:0; touch-action:none; }
+  #stage canvas { display:block; width:100%; height:100%; }
+
+  #panel { position:fixed; top:14px; left:14px; width:300px; max-height:calc(100% - 64px);
+    background:rgba(255,255,255,.93); border:1px solid var(--line); border-radius:4px;
+    box-shadow:0 2px 14px rgba(0,0,0,.05); display:flex; flex-direction:column; z-index:5; }
+  #panel header { padding:18px 20px 12px; position:relative; }
+  #panel h1 { font-weight:300; font-size:26px; margin:0; letter-spacing:.01em; }
+  #panel .meta { font-size:10.5px; text-transform:uppercase; letter-spacing:.14em; color:var(--mute); margin-top:4px; }
+  #fold { position:absolute; top:16px; right:14px; font:inherit; font-size:12px; color:var(--slate);
+    background:none; border:1px solid var(--line); border-radius:3px; padding:3px 9px; cursor:pointer; }
+  #body { overflow-y:auto; touch-action:pan-y; padding:0 20px 18px; font-size:13px; line-height:1.55; }
+  #panel.folded #body { display:none; }
+  #body p { margin:0 0 10px; }
+  #body section { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
+  #body h2 { font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.14em; color:var(--mute); margin:0 0 8px; }
+  .seg { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  .seg button, .file { font:inherit; font-size:12px; color:var(--slate); background:#fff; border:1px solid var(--line);
+    border-radius:3px; padding:5px 10px; cursor:pointer; }
+  .seg button.on { background:var(--slate); color:#fff; border-color:var(--slate); }
+  .chk { display:flex; gap:8px; align-items:center; font-size:12.5px; margin:5px 0; cursor:pointer; }
+  .row { display:flex; align-items:center; gap:8px; font-size:12px; margin:7px 0; }
+  .row span { width:92px; color:var(--mute); }
+  .row input[type=range] { flex:1; accent-color:var(--slate); }
+  .row b { font-weight:400; width:46px; text-align:right; font-variant-numeric:tabular-nums; }
+  .row select { flex:1; font:inherit; font-size:12px; color:var(--slate); border:1px solid var(--line); border-radius:3px; padding:3px; background:#fff; }
+  .file { display:inline-block; position:relative; overflow:hidden; }
+  .file input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+  #ovName { font-size:11.5px; color:var(--mute); margin-left:6px; }
+  table { border-collapse:collapse; width:100%; font-size:12px; }
+  td { padding:3px 0; border-bottom:1px solid #F0F0F0; }
+  td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  #legend { display:none; font-size:12px; margin:4px 0 8px; }
+  #legend.show { display:block; }
+  #legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .notes p { font-size:12px; color:#4c6262; }
+  .notes .src { font-size:11px; color:var(--mute); }
+
+  #back { position:fixed; left:14px; bottom:12px; font-size:12px; color:var(--slate); text-decoration:none;
+    background:rgba(255,255,255,.85); border:1px solid var(--line); border-radius:3px; padding:5px 10px; z-index:5; }
+  #hint { position:fixed; right:14px; bottom:12px; font-size:11.5px; color:var(--mute);
+    background:rgba(255,255,255,.8); border:1px solid var(--line); border-radius:3px; padding:5px 10px; z-index:4; }
+  #drop { position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:9;
+    background:rgba(242,241,238,.85); font-size:15px; letter-spacing:.04em; }
+  #drop.show { display:flex; }
+  .es-legal { display:none; }
+
+  @media (max-width:640px) {
+    #panel { width:calc(100% - 28px); max-height:58%; }
+    #hint { display:none; }
+  }
+</style>
+<script type="importmap">{ "imports": { "three": "../keulsepotten/three.module.min.js" } }</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<aside id="panel">
+  <header>
+    <h1>Borobudur</h1>
+    <div class="meta">Central Java · c. 780–833 · scale model in metres</div>
+    <button id="fold" aria-label="Fold panel">–</button>
+  </header>
+  <div id="body">
+    <p>A Mahāyāna monument built over a hill: six square platforms, three circular terraces and one closed stupa at the summit. Pilgrims climb it as a path, keeping the monument to their right, from the world of desire to the formless.</p>
+
+    <section>
+      <h2>View</h2>
+      <div class="seg" id="views">
+        <button data-v="aerial" class="on">Aerial</button>
+        <button data-v="plan">Plan</button>
+        <button data-v="east">East stairway</button>
+        <button data-v="terrace">Terraces</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="spin"> Turntable</label>
+    </section>
+
+    <section>
+      <h2>Surface</h2>
+      <div class="seg" id="modes">
+        <button data-m="stone" class="on">Andesite</button>
+        <button data-m="plaster">Plaster</button>
+        <button data-m="realm">Three realms</button>
+      </div>
+      <div id="legend">
+        <div><i style="background:#C8323C"></i>Kāmadhātu, the world of desire (the foot)</div>
+        <div><i style="background:#F0962A"></i>Rūpadhātu, the world of form (the square galleries)</div>
+        <div><i style="background:#F5D22E"></i>Ārūpadhātu, the formless (the circular terraces)</div>
+      </div>
+      <label class="chk"><input type="checkbox" id="foot"> Remove the encasement to show the hidden foot</label>
+      <label class="chk"><input type="checkbox" id="chattra"> Van Erp's spire (raised 1911, later removed)</label>
+    </section>
+
+    <section>
+      <h2>Mandala overlay</h2>
+      <p style="font-size:12px;color:#4c6262">An image is projected straight down onto the monument, as from a lantern above the summit. Best read in Plan view. Drop an image on the page, or choose one.</p>
+      <label class="file">Choose image…<input type="file" id="ovFile" accept="image/*"></label><span id="ovName">none loaded</span>
+      <label class="chk"><input type="checkbox" id="ovShow" checked> Show overlay</label>
+      <div class="row"><span>Opacity</span><input type="range" id="ovOp" min="0" max="1" step="0.01" value="0.7"><b id="ovOpV">70%</b></div>
+      <div class="row"><span>Width</span><input type="range" id="ovScale" min="90" max="180" step="0.5" value="130"><b id="ovScaleV">130 m</b></div>
+      <div class="row"><span>Lower edge faces</span>
+        <select id="ovDir">
+          <option value="E">East (main stairway)</option>
+          <option value="S">South</option>
+          <option value="W">West</option>
+          <option value="N">North</option>
+        </select>
+      </div>
+      <p style="font-size:11.5px;color:var(--mute)">Plan view turns with this setting, so the lower edge of the image is always at the bottom of the screen.</p>
+    </section>
+
+    <section>
+      <h2>Counted in this model</h2>
+      <table id="counts"></table>
+    </section>
+
+    <section class="notes">
+      <h2>Notes</h2>
+      <p>The Buddhas in the balustrade niches face outwards, and their gesture changes with the direction they face: east, touching the earth (bhūmisparśa); south, giving (varada); west, meditation (dhyāna); north, fearlessness (abhaya). On the fifth balustrade, on all four sides, reasoning (vitarka). The seventy-two Buddhas in the lattice stupas turn the wheel of teaching (dharmacakra).</p>
+      <p>Base 123 m square with the encasement; restored height about 35 m. The heights keep the foot : body : head proportion of 4 : 6 : 9 that Atmadi found in the monument. Seventy-two lattice stupas in rings of 32, 24 and 16, diamond openings on the lower two terraces and square on the top. Twenty corners to each square platform; one hundred water spouts. The encasement walkway (about 7.1 m wide, 3.5 m above the Kāmadhātu floor) and the water channel at the foot follow the 1973 restoration survey of the southwest corner. The widths of the upper galleries and the heights of the upper levels are estimates read from plans and photographs. The reliefs are suggested, not reproduced.</p>
+      <p class="src">Sources: survey figures as summarised by UNESCO and the Borobudur conservation literature, published plans after Krom and Van Erp, the 1973 survey drawing of the Kāmadhātu floor (Haryono, scale 1:20), and photographs.</p>
+    </section>
+  </div>
+</aside>
+
+<a id="back" href="../index.html">← Imogen</a>
+<div id="hint">Drag to turn · pinch or scroll to zoom · two fingers or right-drag to move</div>
+<div id="drop">Release to project the image onto the monument</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ---------------------------------------------------------------------------
+   Deterministic noise for textures: the same stones, every visit.
+--------------------------------------------------------------------------- */
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const R = mulberry32(780);
+
+/* ---------------------------------------------------------------------------
+   Renderer, scene, light
+--------------------------------------------------------------------------- */
+const stage = document.getElementById('stage');
+const small = Math.min(innerWidth, innerHeight) < 700;
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+stage.appendChild(renderer.domElement);
+
+const BG = 0xF2F1EE;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.Fog(BG, 320, 760);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8f887c, 1.25));
+const sun = new THREE.DirectionalLight(0xfff1df, 2.4);
+sun.position.set(90, 120, 55);            // a morning sun, from the east and a little south
+sun.castShadow = true;
+sun.shadow.mapSize.set(small ? 2048 : 4096, small ? 2048 : 4096);
+Object.assign(sun.shadow.camera, { left:-90, right:90, top:90, bottom:-90, near:20, far:360 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.04;
+scene.add(sun);
+
+/* ---------------------------------------------------------------------------
+   The overlay: an image projected straight down (world x/z) onto every surface.
+   One shared uniform set; every material is patched with it.
+--------------------------------------------------------------------------- */
+const OV = { ovMap:{value:null}, ovOn:{value:0}, ovOpacity:{value:.7}, ovSize:{value:130}, ovRot:{value:Math.PI/2} };
+function patch(m){
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, OV);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOvP; varying vec3 vOvN;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec4 ovp = vec4(transformed, 1.0); vec3 ovn = objectNormal;
+        #ifdef USE_INSTANCING
+          ovp = instanceMatrix * ovp; ovn = mat3(instanceMatrix) * ovn;
+        #endif
+        vOvP = (modelMatrix * ovp).xyz; vOvN = normalize(mat3(modelMatrix) * ovn);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vOvP; varying vec3 vOvN;
+        uniform sampler2D ovMap; uniform float ovOn; uniform float ovOpacity; uniform float ovSize; uniform float ovRot;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        if (ovOn > 0.5) {
+          float c = cos(ovRot), s = sin(ovRot);
+          vec2 p = vec2(c*vOvP.x - s*vOvP.z, s*vOvP.x + c*vOvP.z);
+          vec2 ouv = vec2(0.5 + p.x/ovSize, 0.5 - p.y/ovSize);
+          if (ouv.x > 0.0 && ouv.x < 1.0 && ouv.y > 0.0 && ouv.y < 1.0) {
+            vec4 t = texture2D(ovMap, ouv);
+            float k = ovOpacity * t.a * mix(0.45, 1.0, clamp(vOvN.y, 0.0, 1.0));
+            diffuseColor.rgb = mix(diffuseColor.rgb, t.rgb, k);
+          }
+        }`);
+  };
+  return m;
+}
+
+/* ---------------------------------------------------------------------------
+   Canvas textures
+--------------------------------------------------------------------------- */
+function canvasTex(w, h, draw, srgb = true){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+function speckle(g, w, h, n, lo, hi, amin = .05, amax = .22, size = 3){
+  for (let i = 0; i < n; i++){
+    const v = lo + R()*(hi-lo) | 0;
+    g.fillStyle = `rgba(${v},${v-2},${v-6},${amin + R()*(amax-amin)})`;
+    g.fillRect(R()*w, R()*h, 1 + R()*size, 1 + R()*size);
+  }
+}
+function lichen(g, w, h, n){
+  for (let i = 0; i < n; i++){
+    const x = R()*w, y = R()*h, r = 8 + R()*40;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(38,36,30,${.10 + R()*.18})`); gr.addColorStop(1, 'rgba(38,36,30,0)');
+    g.fillStyle = gr; g.fillRect(x-r, y-r, 2*r, 2*r);
+  }
+}
+const STONE = '#8c857a';
+function blocks(g, x0, y0, w, h, rows, cols){
+  const rh = h / rows;
+  for (let r = 0; r < rows; r++){
+    const off = (r % 2) * 0.5, bw = w / cols;
+    for (let c = -1; c <= cols; c++){
+      const x = x0 + (c + off) * bw, y = y0 + r * rh, l = R()*26 - 13;
+      g.fillStyle = l > 0 ? `rgba(255,250,240,${l/160})` : `rgba(20,18,14,${-l/160})`;
+      g.fillRect(x, y, bw, rh);
+      g.strokeStyle = 'rgba(40,36,30,.45)'; g.lineWidth = 2; g.strokeRect(x, y, bw, rh);
+    }
+  }
+}
+const stoneTex = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = STONE; g.fillRect(0, 0, w, h);
+  blocks(g, 0, 0, w, h, 8, 4);
+  speckle(g, w, h, 9000, 60, 190);
+  lichen(g, w, h, 26);
+});
+const floorTex = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = '#958f85'; g.fillRect(0, 0, w, h);
+  let y = 0;
+  while (y < h){
+    const rh = 40 + R()*36 | 0; let x = -R()*60;
+    while (x < w){ const bw = 50 + R()*90;
+      const l = R()*30 - 15;
+      g.fillStyle = l > 0 ? `rgba(255,250,240,${l/120})` : `rgba(20,18,14,${-l/120})`;
+      g.fillRect(x, y, bw, rh);
+      g.strokeStyle = 'rgba(45,40,34,.55)'; g.lineWidth = 2.5; g.strokeRect(x, y, bw, rh);
+      x += bw; }
+    y += rh;
+  }
+  speckle(g, w, h, 9000, 70, 200);
+  lichen(g, w, h, 18);
+});
+const plazaTex = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = '#b9b3a8'; g.fillRect(0, 0, w, h);
+  blocks(g, 0, 0, w, h, 6, 5);
+  speckle(g, w, h, 6000, 120, 230, .04, .14);
+});
+// Wall bands: cornice above, mouldings below; reliefs between when asked.
+function wallTex(reliefs){
+  return canvasTex(1024, 512, (g, w, h) => {
+    g.fillStyle = STONE; g.fillRect(0, 0, w, h);
+    blocks(g, 0, 0, w, h, 9, 6);
+    // cornice
+    g.fillStyle = 'rgba(30,28,24,.28)'; g.fillRect(0, 0, w, 14);
+    g.fillStyle = 'rgba(255,250,240,.16)'; g.fillRect(0, 14, w, 10);
+    for (let x = 4; x < w; x += 16){ g.fillStyle = 'rgba(30,28,24,.32)'; g.fillRect(x, 26, 9, 14); }
+    g.fillStyle = 'rgba(30,28,24,.25)'; g.fillRect(0, 42, w, 6);
+    // base mouldings
+    const bands = [[430, 8, .25], [440, 12, -.18], [456, 6, .3], [466, 18, -.12], [488, 24, .2]];
+    for (const [y, hh, a] of bands){ g.fillStyle = a > 0 ? `rgba(30,28,24,${a})` : `rgba(255,250,240,${-a})`; g.fillRect(0, y, w, hh); }
+    if (reliefs){
+      for (let p = 0; p < 2; p++){
+        const x0 = p*512 + 18, x1 = p*512 + 494, y0 = 70, y1 = 400;
+        g.fillStyle = 'rgba(25,22,18,.22)'; g.fillRect(x0, y0, x1-x0, y1-y0);
+        g.strokeStyle = 'rgba(255,250,240,.25)'; g.lineWidth = 6; g.strokeRect(x0+3, y0+3, x1-x0-6, y1-y0-6);
+        const n = 4 + (R()*4 | 0);
+        for (let i = 0; i < n; i++){
+          const cx = x0 + 40 + (i + .5) * (x1 - x0 - 80) / n + (R()-.5)*20;
+          const kind = R();
+          const fig = (dx, col) => {
+            g.fillStyle = col;
+            if (kind < .55){                               // standing figure
+              g.beginPath(); g.ellipse(cx+dx, y1-170, 14, 16, 0, 0, Math.PI*2); g.fill();
+              g.beginPath(); g.moveTo(cx+dx-24, y1-12); g.quadraticCurveTo(cx+dx-26, y1-150, cx+dx, y1-152);
+              g.quadraticCurveTo(cx+dx+26, y1-150, cx+dx+24, y1-12); g.fill();
+            } else if (kind < .78){                        // tree
+              g.fillRect(cx+dx-7, y1-150, 14, 140);
+              g.beginPath(); g.ellipse(cx+dx, y1-200, 44, 60, 0, 0, Math.PI*2); g.fill();
+            } else {                                       // seated figure under an arch
+              g.beginPath(); g.arc(cx+dx, y1-170, 52, Math.PI, 0); g.lineTo(cx+dx+52, y1-12); g.lineTo(cx+dx-52, y1-12); g.fill();
+            }
+          };
+          fig(5, 'rgba(25,22,18,.42)');                    // shadow side
+          fig(0, 'rgba(178,170,156,.75)');                 // lit face
+        }
+        speckle(g, 512, h, 1200, 60, 200, .05, .2);
+      }
+    }
+    speckle(g, w, h, 12000, 60, 190);
+    lichen(g, w, h, 30);
+  });
+}
+const reliefTex = wallTex(true), plainTex = wallTex(false);
+
+// Lattice alpha maps for the stupa bells. u runs around, v runs up the bell.
+function latticeTex(kind){
+  return canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#000';
+    const rows = kind === 'D' ? [.12, .26, .40, .54] : [.15, .32, .49];
+    const cols = kind === 'D' ? 12 : 11;
+    rows.forEach((t, r) => {
+      for (let c = -1; c <= cols; c++){
+        const x = (c + (r % 2) * .5) / cols * w, y = (1 - t) * h;
+        if (kind === 'D'){
+          const hw = .44 / cols * w, hh = .074 * h;
+          g.beginPath(); g.moveTo(x, y-hh); g.lineTo(x+hw, y); g.lineTo(x, y+hh); g.lineTo(x-hw, y); g.fill();
+        } else {
+          const hw = .33 / cols * w, hh = .068 * h;
+          g.fillRect(x-hw, y-hh, 2*hw, 2*hh);
+        }
+      }
+    });
+  }, false);
+}
+const latticeD = latticeTex('D'), latticeS = latticeTex('S');
+latticeD.wrapT = latticeS.wrapT = THREE.ClampToEdgeWrapping;
+
+/* ---------------------------------------------------------------------------
+   Materials: each part has three dresses (andesite, plaster, realm colour).
+--------------------------------------------------------------------------- */
+const MODE = { v:'stone' };
+const REALM = [0xC8323C, 0xF0962A, 0xF5D22E, 0xF7F4EC];
+const matCache = {};
+function mats(role, realm){
+  const key = role + '|' + realm;
+  if (matCache[key]) return matCache[key];
+  const extra = {};
+  let map = stoneTex, bump = .9;
+  if (role === 'relief') { map = reliefTex; bump = 2.2; }
+  if (role === 'plain')  { map = plainTex;  bump = 1.4; }
+  if (role === 'floor')  { map = floorTex;  bump = .8; }
+  if (role === 'plaza')  { map = plazaTex;  bump = .3; }
+  if (role === 'bellD' || role === 'bellS'){
+    Object.assign(extra, { alphaMap: role === 'bellD' ? latticeD : latticeS, alphaTest:.5, side:THREE.DoubleSide });
+  }
+  const base = { roughness:.93, metalness:0, ...extra };
+  const plaster = role === 'plaza' ? 0xE9E7E2 : 0xF3F1EC;
+  const set = {
+    stone: patch(new THREE.MeshStandardMaterial({ ...base, map, bumpMap:map, bumpScale:bump })),
+    plaster: patch(new THREE.MeshStandardMaterial({ ...base, color:plaster })),
+    realm: patch(new THREE.MeshStandardMaterial({ ...base, color: role === 'plaza' ? 0xE9E7E2 : REALM[realm] })),
+  };
+  return matCache[key] = set;
+}
+const dressed = [];
+const monument = new THREE.Group(); scene.add(monument);
+function dress(mesh, set, parent = monument, shadows = true){
+  mesh.userData.set = set;
+  mesh.material = Array.isArray(set) ? set.map(s => s[MODE.v]) : set[MODE.v];
+  mesh.castShadow = shadows; mesh.receiveShadow = true;
+  parent.add(mesh); dressed.push(mesh);
+  return mesh;
+}
+function setMode(v){
+  MODE.v = v;
+  document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x.dataset.m === v));
+  document.getElementById('legend').classList.toggle('show', v === 'realm');
+  for (const m of dressed){ const s = m.userData.set; m.material = Array.isArray(s) ? s.map(x => x[v]) : s[v]; }
+}
+
+/* ---------------------------------------------------------------------------
+   Geometry helpers
+--------------------------------------------------------------------------- */
+// Merge geometries; UVs projected from coordinates so long walls do not stretch the stone.
+function merge(parts, uvScale = 2){
+  const pos = [], nor = [], uv = [];
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
+  for (const { g, m } of parts){
+    const ng = g.index ? g.toNonIndexed() : g;
+    const P = ng.attributes.position, N = ng.attributes.normal;
+    nm.getNormalMatrix(m);
+    for (let i = 0; i < P.count; i++){
+      v.fromBufferAttribute(P, i).applyMatrix4(m);
+      n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
+      pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z);
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+      if (ay >= ax && ay >= az) uv.push(v.x/uvScale, v.z/uvScale);
+      else if (ax >= az) uv.push(v.z/uvScale, v.y/uvScale);
+      else uv.push(v.x/uvScale, v.y/uvScale);
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.computeBoundingSphere();
+  return out;
+}
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+function mat4(x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, quat){
+  const q = quat || new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0));
+  return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz));
+}
+// Quarter frame -> world. Quarter 0 faces east (+x); 1 north (-z); 2 west; 3 south.
+// Shape coordinates (x, y) map to world (x, -y): east is +x, north is -z.
+function Q(q, x, y, wy, ang = 0, sx = 1, sy = 1, sz = 1){
+  const c = Math.cos(q*Math.PI/2), s = Math.sin(q*Math.PI/2);
+  return mat4(x*c - y*s, wy, -(x*s + y*c), q*Math.PI/2 + ang, sx, sy, sz);
+}
+const QUARTER_NAME = ['east', 'north', 'west', 'south'];
+
+/* ---------------------------------------------------------------------------
+   Dimensions (metres). Square levels are redented: a wide central projection
+   carrying the stairway, then two steps back towards the corner. That gives
+   twenty corners per platform, as documented.
+--------------------------------------------------------------------------- */
+const SW = 1.25;              // stairway half-width
+const GAP = SW + .75;         // gateway opening in the balustrade, half-width
+const BT = 1.1, BH = 1.5;     // balustrade thickness and height
+const O1 = 3, O2 = 6;         // depth of the two steps towards the corner
+const b0 = a => .28*a, b1 = a => .58*a;
+
+const SQ = [
+  { name:'Encasement',  a:61.5, y0:0,    floor:0,    y1:3.5,  wall:'plain',  realm:0 },
+  // Heights follow the 4 : 6 : 9 foot : body : head proportion (one unit ≈ 2.2 m, 42 m to the chattra).
+  // Half-widths: the 1973 survey for the walkway, the scaled plan for the top square field.
+  { name:'Platform 1',  a:54.4, y0:0,    floor:3.5,  y1:8.8,  wall:'plain',  footWall:'relief', realm:1, niches:104 },
+  { name:'Platform 2',  a:48.9, y0:8.8,  floor:8.8,  y1:12.1, wall:'relief', realm:1, niches:104 },
+  { name:'Platform 3',  a:43.4, y0:12.1, floor:12.1, y1:15.4, wall:'relief', realm:1, niches:88 },
+  { name:'Platform 4',  a:37.9, y0:15.4, floor:15.4, y1:18.7, wall:'relief', realm:1, niches:72 },
+  { name:'Platform 5',  a:32.5, y0:18.7, floor:18.7, y1:22.0, wall:'relief', realm:1, niches:64 },
+];
+const CIRC = [
+  // Stupa rings 51, 38 and 26 m across (centre to centre), as measured on the scaled plan.
+  { a:27.9, n:2.7, y0:22.0, y1:23.1, ring:25.5, count:32, hole:'D', gap:2.8, s:.9 },
+  { a:22.0, n:2.4, y0:23.1, y1:24.2, ring:19.0, count:24, hole:'D', gap:2.6, s:.9 },
+  { a:16.0, n:2.1, y0:24.2, y1:25.3, ring:13.0, count:16, hole:'S', gap:2.4, s:.86 },
+];
+
+// One octant of a square level, from the axis to the diagonal corner (quarter frame, y >= 0).
+function octant(a, D, sw){
+  const p = D > 0 ? [[a-D, sw], [a, sw]] : [[a, 0]];
+  p.push([a, b0(a)], [a-O1, b0(a)], [a-O1, b1(a)], [a-O2, b1(a)], [a-O2, a-O2]);
+  return p;
+}
+function outline(a, D = 0, sw = 0){
+  const o = octant(a, D, sw);
+  let lower = o.slice().reverse().map(([x, y]) => [x, -y]);
+  if (D <= 0) lower = lower.slice(0, -1);       // (a, 0) would repeat
+  const quarter = [...lower, ...o], out = [];
+  for (let q = 0; q < 4; q++){
+    const c = Math.round(Math.cos(q*Math.PI/2)), s = Math.round(Math.sin(q*Math.PI/2));
+    quarter.forEach(([x, y], i) => { if (i) out.push([x*c - y*s, x*s + y*c]); });
+  }
+  return out;
+}
+function superellipse(a, n, N = 240){
+  const p = [];
+  for (let i = 0; i < N; i++){
+    const t = i / N * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
+    p.push([a*Math.sign(c)*Math.abs(c)**(2/n), a*Math.sign(s)*Math.abs(s)**(2/n)]);
+  }
+  return p;
+}
+function convexCorners(poly){
+  let k = 0;
+  for (let i = 0; i < poly.length; i++){
+    const [ax, ay] = poly[(i + poly.length - 1) % poly.length], [bx, by] = poly[i], [cx, cy] = poly[(i+1) % poly.length];
+    if ((bx-ax)*(cy-by) - (by-ay)*(cx-bx) > 1e-9) k++;
+  }
+  return k;
+}
+// Extrude a plan into a block from y0 to y1, walls textured in bands of the full height.
+function block(pts, y0, y1, panelW = 5.2){
+  const depth = y1 - y0;
+  const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+  const uvGen = {
+    generateTopUV(g, v, a, b, c){ return [a, b, c].map(i => new THREE.Vector2(v[i*3]/4, v[i*3+1]/4)); },
+    generateSideWallUV(g, v, a, b, c, d){
+      const useX = Math.abs(v[a*3+1] - v[b*3+1]) < Math.abs(v[a*3] - v[b*3]);
+      return [a, b, c, d].map(i => new THREE.Vector2((useX ? v[i*3] : v[i*3+1]) / panelW, v[i*3+2] / depth));
+    },
+  };
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled:false, steps:1, curveSegments:1, UVGenerator:uvGen });
+  g.rotateX(-Math.PI/2); g.translate(0, y0, 0);
+  return g;
+}
+
+/* ---------------------------------------------------------------------------
+   Small sculpted forms
+--------------------------------------------------------------------------- */
+function lathe(profile, seg = 32){ return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg); }
+// A ratna finial: the little stupas that crown the balustrades, about a metre tall.
+const finialProfile = [[0,0],[.32,0],[.32,.1],[.26,.14],[.3,.3],[.26,.45],[.14,.53],[.1,.6],[.06,.95],[0,1]];
+const finialGeo = merge([{ g: lathe(finialProfile, 12), m: new THREE.Matrix4() }], 1);
+
+// Buddha, seated, about one metre tall, facing +x; his right hand is on +z.
+const MUDRA = {
+  bhumisparsa:  { r:[.36,.2,.22],  l:[.2,.32,-.05] },
+  varada:       { r:[.38,.28,.2],  l:[.2,.32,-.05] },
+  dhyana:       { r:[.2,.32,.06],  l:[.2,.32,-.06] },
+  abhaya:       { r:[.24,.62,.2],  l:[.2,.32,-.05] },
+  vitarka:      { r:[.22,.56,.14], l:[.2,.32,-.05] },
+  dharmacakra:  { r:[.22,.55,.05], l:[.22,.53,-.05] },
+};
+function buddhaGeo(mudra){
+  const parts = [], sph = new THREE.SphereGeometry(1, 14, 10);
+  const put = (g, p, s = [1,1,1], q) => parts.push({ g, m: new THREE.Matrix4().compose(new THREE.Vector3(...p), q || new THREE.Quaternion(), new THREE.Vector3(...s)) });
+  const limb = (a, b, r) => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), L = d.length();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize());
+    put(new THREE.CylinderGeometry(r, r, 1, 8), A.clone().add(B).multiplyScalar(.5).toArray(), [1, L, 1], q);
+  };
+  put(new THREE.CylinderGeometry(.42, .46, .12, 18), [0, .06, 0]);       // lotus seat
+  put(sph, [.04, .22, 0], [.27, .12, .44]);                             // crossed legs
+  put(new THREE.CylinderGeometry(.16, .22, .44, 14), [0, .48, 0], [.8, 1, 1]); // body
+  put(sph, [0, .66, 0], [.13, .09, .24]);                               // shoulders
+  put(sph, [0, .84, 0], [.11, .13, .11]);                               // head
+  put(sph, [0, .96, 0], [.055, .05, .055]);                             // ushnisha
+  const H = MUDRA[mudra];
+  for (const [side, hand] of [[1, H.r], [-1, H.l]]){
+    const sh = [0, .64, .22*side], el = [.03, .44, .25*side];
+    limb(sh, el, .045); limb(el, hand, .04); put(sph, hand, [.05, .04, .05]);
+  }
+  return merge(parts, 1);
+}
+const BUDDHA = {}; for (const k in MUDRA) BUDDHA[k] = buddhaGeo(k);
+const buddhaPlaced = {}; for (const k in MUDRA) buddhaPlaced[k] = { 1:[], 2:[] };   // by mudra, by realm
+const SIDE_MUDRA = ['bhumisparsa', 'abhaya', 'dhyana', 'varada'];                  // east, north, west, south
+
+// Niche shrine on the balustrade: back wall, posts, lintel, stepped roof, finial. Opens to +x.
+const nicheGeo = (() => {
+  const P = [], B = UNIT_BOX;
+  const box = (x, y, z, sx, sy, sz) => P.push({ g:B, m: mat4(x, y, z, 0, sx, sy, sz) });
+  box(-.42, .68, 0, .2, 1.36, 1.6);            // back
+  box(0, .68, .7, .95, 1.36, .22);             // posts
+  box(0, .68, -.7, .95, 1.36, .22);
+  box(0, .04, 0, .95, .08, 1.6);               // sill
+  box(0, 1.26, 0, .95, .22, 1.62);             // lintel
+  box(0, 1.47, 0, 1.15, .2, 1.85);             // roof tiers
+  box(0, 1.66, 0, .85, .18, 1.35);
+  box(0, 1.83, 0, .55, .16, .85);
+  P.push({ g: lathe(finialProfile, 10), m: mat4(0, 1.91, 0, 0, .9, .8, .9) });
+  return merge(P, 1);
+})();
+
+/* ---------------------------------------------------------------------------
+   Build the square platforms
+--------------------------------------------------------------------------- */
+const encasement = new THREE.Group(); monument.add(encasement);
+const stepsBy = { 0:[], 1:[], 2:[] };        // stairway boxes, by realm
+const balus = [], gates = [];
+const finials = [], niches = [], spouts = [];
+let cornerCheck = [];
+
+function stairFlight(list, q, xOuter, inward, yFrom, yTo, sw){
+  const rise = yTo - yFrom, n = Math.max(3, Math.round(rise / .26)), run = rise * (inward ? 1 : 1.1), d = run / n;
+  for (let i = 0; i < n; i++){
+    const h = (i + 1) * rise / n;
+    const x = inward ? xOuter - (i + .5) * d : xOuter + run - (i + .5) * d;
+    list.push({ g:UNIT_BOX, m: Q(q, x, 0, yFrom + h/2, 0, d + .02, h, 2*sw) });
+  }
+}
+
+SQ.forEach((L, k) => {
+  const D = L.y1 - L.floor;                  // the stairway slot is as deep as it is high
+  const slotted = outline(L.a, D, SW);
+  const parent = k === 0 ? encasement : monument;
+  const wallRealm = L.realm;
+  if (L.floor > L.y0){                        // hidden foot below, solid
+    dress(new THREE.Mesh(block(outline(L.a), L.y0, L.floor), [null, null]), [mats('floor', 0), mats(L.footWall, 0)]);
+  }
+  dress(new THREE.Mesh(block(slotted, L.floor, L.y1), [null, null]), [mats('floor', wallRealm), mats(L.wall, wallRealm)], parent);
+  cornerCheck.push(convexCorners(outline(L.a)));
+
+  for (let q = 0; q < 4; q++) stairFlight(stepsBy[k === 0 ? 0 : 1], q, L.a, true, L.floor, L.y1, SW);
+  if (!L.niches) return;
+
+  const a = L.a, B0 = b0(a), B1 = b1(a), top = L.y1;
+  // Balustrade walls along the octant path, mirrored and turned to all four sides.
+  const path = [[a, GAP], [a, B0], [a-O1, B0], [a-O1, B1], [a-O2, B1], [a-O2, a-O2]];
+  for (let q = 0; q < 4; q++){
+    for (const sgn of [1, -1]){
+      for (let i = 0; i < path.length - 1; i++){
+        const [x0, y0] = path[i], [x1, y1] = path[i+1];
+        if (Math.abs(x0 - x1) < 1e-6){         // parallel to the side: inward is -x
+          const len = Math.abs(y1 - y0) + (i === 0 ? BT/2 : BT);
+          const cy = (y0 + y1)/2 + (i === 0 ? BT/4 : 0);
+          balus.push({ g:UNIT_BOX, m: Q(q, x0 - BT/2, sgn*cy, top + BH/2, 0, BT, BH, len) });
+        } else {                               // a step: inward is towards the axis
+          const len = Math.abs(x1 - x0) + BT;
+          balus.push({ g:UNIT_BOX, m: Q(q, (x0 + x1)/2, sgn*(y0 - BT/2), top + BH/2, 0, len, BH, BT) });
+          finials.push(Q(q, (x0 + x1)/2, sgn*(y0 - BT/2), top + BH, 0, 1, 1, 1));
+        }
+      }
+      // Niches: shared out over the three faces by length, evenly within each.
+      const faces = [[a, GAP + .4, B0], [a-O1, B0, B1], [a-O2, B1, a-O2]];
+      const per = L.niches / 8, lens = faces.map(f => f[2] - f[1]), tot = lens.reduce((s, x) => s + x);
+      const alloc = lens.map(l => Math.floor(per * l / tot));
+      let left = per - alloc.reduce((s, x) => s + x);
+      lens.map((l, i) => [per*l/tot - alloc[i], i]).sort((p, r) => r[0] - p[0]).forEach(([, i]) => { if (left > 0){ alloc[i]++; left--; } });
+      faces.forEach(([x, ya, yb], fi) => {
+        const n = alloc[fi], step = (yb - ya) / n, cx = x - BT/2;
+        for (let i = 0; i < n; i++){
+          const y = ya + (i + .5) * step;
+          niches.push(Q(q, cx, sgn*y, top + BH, 0));
+          const mud = k === 5 ? 'vitarka' : SIDE_MUDRA[q];
+          buddhaPlaced[mud][1].push(Q(q, cx + .05, sgn*y, top + BH + .09, 0, .95, .95, .95));
+          if (i < n - 1) finials.push(Q(q, cx, sgn*(y + step/2), top + BH, 0));
+        }
+        finials.push(Q(q, cx, sgn*(yb - .3), top + BH, 0, 1.15, 1.15, 1.15));
+      });
+      // Water spouts at the convex corners, just under the gallery floor: five per quarter.
+      const sp = [[a, B0], [a-O1, B1]];
+      if (sgn > 0) sp.push([a-O2, a-O2]);
+      for (const [x, y] of sp) spouts.push(Q(q, x + .35, sgn*(y + .35), top - .55, sgn*Math.PI/4 * (x === a-O2 ? 1 : 1)));
+    }
+    // Gateway: jambs, lintel with a kāla head, stepped crown, finial.
+    const gx = a - BT/2, j = SW + .4;
+    gates.push({ g:UNIT_BOX, m: Q(q, gx, j, top + 1.5, 0, BT + .2, 3.0, .75) });
+    gates.push({ g:UNIT_BOX, m: Q(q, gx, -j, top + 1.5, 0, BT + .2, 3.0, .75) });
+    gates.push({ g:UNIT_BOX, m: Q(q, gx, 0, top + 3.2, 0, BT + .35, .5, 2*j + .9) });
+    gates.push({ g:UNIT_BOX, m: Q(q, gx, 0, top + 3.6, 0, BT + .15, .32, 2*j + .2) });
+    gates.push({ g:UNIT_BOX, m: Q(q, gx, 0, top + 3.92, 0, BT - .1, .32, 2*j - .6) });
+    gates.push({ g:new THREE.SphereGeometry(.42, 12, 8), m: Q(q, gx + BT/2 + .12, 0, top + 3.2, 0, .45, 1, 1) });
+    finials.push(Q(q, gx, 0, top + 4.08, 0, 1.4, 1.4, 1.4));
+  }
+});
+
+// The foot, after the 1973 survey of the Kāmadhātu floor: a low inner step wall
+// (undag dalam) against the encasement, a water channel about 0.45 m wide, and a
+// low outer step wall (undag luar). Walls follow the encasement plan, offset outwards.
+const undag = [];
+function ringWall(aBase, dIn, dOut, h){
+  const d = (dIn + dOut) / 2, t = dOut - dIn, A = aBase + d, B0 = b0(aBase) + d, B1 = b1(aBase) + d;
+  const path = [[A, GAP + .6], [A, B0], [A-O1, B0], [A-O1, B1], [A-O2, B1], [A-O2, A-O2]];
+  for (let q = 0; q < 4; q++) for (const sgn of [1, -1]) for (let i = 0; i < path.length - 1; i++){
+    const [x0, y0] = path[i], [x1, y1] = path[i+1];
+    if (Math.abs(x0 - x1) < 1e-6){
+      const len = Math.abs(y1 - y0) + (i === 0 ? t/2 : t), cy = (y0 + y1)/2 + (i === 0 ? t/4 : 0);
+      undag.push({ g:UNIT_BOX, m: Q(q, x0, sgn*cy, h/2, 0, t, h, len) });
+    } else undag.push({ g:UNIT_BOX, m: Q(q, (x0 + x1)/2, sgn*y0, h/2, 0, Math.abs(x1 - x0) + t, h, t) });
+  }
+}
+ringWall(SQ[0].a, 0, .7, .35);
+ringWall(SQ[0].a, 1.15, 1.9, .45);
+dress(new THREE.Mesh(merge(undag, 2)), mats('stone', 0));
+
+// Guardian lions on pedestals, a pair before each stairway, out on the plaza.
+const lionGeo = (() => {
+  const P = [], sph = new THREE.SphereGeometry(1, 14, 10);
+  const put = (g, p, s) => P.push({ g, m: mat4(p[0], p[1], p[2], 0, s[0], s[1], s[2]) });
+  put(UNIT_BOX, [0, .45, 0], [1.6, .9, 1.2]);            // pedestal
+  put(UNIT_BOX, [0, .95, 0], [1.75, .1, 1.35]);
+  put(sph, [-.3, 1.35, 0], [.55, .38, .45]);             // haunches
+  put(sph, [.2, 1.65, 0], [.38, .6, .38]);               // chest
+  put(sph, [.3, 2.25, 0], [.4, .38, .42]);               // mane
+  put(sph, [.55, 2.2, 0], [.22, .2, .24]);               // muzzle
+  put(new THREE.CylinderGeometry(.09, .1, .5, 8), [.45, 1.25, .18], [1, 1, 1]);   // forelegs
+  put(new THREE.CylinderGeometry(.09, .1, .5, 8), [.45, 1.25, -.18], [1, 1, 1]);
+  return merge(P, 1);
+})();
+const lions = [];
+for (let q = 0; q < 4; q++) for (const y of [-4.2, 4.2]) lions.push(Q(q, SQ[0].a + 9, y, 0, 0, 1.1, 1.1, 1.1));
+
+/* ---------------------------------------------------------------------------
+   Circular terraces, lattice stupas, the summit
+--------------------------------------------------------------------------- */
+// Bell sampled evenly in height, so the lattice map's v is the bell's height.
+function bellGeo(){
+  const pts = [], N = 26;
+  for (let j = 0; j <= N; j++){
+    const t = j / N, y = .95 + 1.9 * t;
+    let r;
+    if (t < .55) r = 1.36 + .1 * Math.sin(t / .55 * Math.PI / 2);
+    else { const u = (t - .55) / .45; r = 1.46 * Math.sqrt(Math.max(0, 1 - u*u)); }
+    pts.push([Math.max(r, j === N ? 0 : .02), y]);
+  }
+  return lathe(pts, 40);
+}
+const BELL = bellGeo();
+const stupaSolid = merge([
+  { g: lathe([[0,0],[1.85,0],[1.85,.2],[1.72,.24],[1.78,.34],[1.8,.42],[1.72,.52],[1.6,.56],[1.66,.66],[1.66,.74],[1.55,.84],[1.42,.9],[1.36,.95],[0,.95]], 32), m: new THREE.Matrix4() },
+  { g: UNIT_BOX, m: mat4(0, 2.92, 0, 0, .86, .42, .86) },
+  { g: UNIT_BOX, m: mat4(0, 3.16, 0, 0, .96, .08, .96) },
+  { g: new THREE.CylinderGeometry(.1, .33, 1.0, 8), m: mat4(0, 3.7, 0, Math.PI/8) },
+], 1);
+const stupaMat = { solid:[], D:[], S:[] };
+
+CIRC.forEach((C, k) => {
+  dress(new THREE.Mesh(block(superellipse(C.a, C.n), C.y0, C.y1), [null, null]), [mats('floor', 2), mats('plain', 2)]);
+  for (let q = 0; q < 4; q++) stairFlight(stepsBy[2], q, C.a, false, C.y0, C.y1, 1.0);
+  // Stupas spaced by arc length along the ring, a clear passage left on each axis.
+  const quarter = []; const M = 400;
+  for (let i = 0; i <= M; i++){
+    const t = i / M * Math.PI/2, c = Math.cos(t), s = Math.sin(t);
+    quarter.push([C.ring * c ** (2/C.n), C.ring * s ** (2/C.n)]);
+  }
+  const cum = [0];
+  for (let i = 1; i <= M; i++) cum.push(cum[i-1] + Math.hypot(quarter[i][0]-quarter[i-1][0], quarter[i][1]-quarter[i-1][1]));
+  const L = cum[M], per = C.count / 4;
+  for (let q = 0; q < 4; q++){
+    for (let i = 0; i < per; i++){
+      const s = C.gap + (i + .5) * (L - 2*C.gap) / per;
+      let j = 1; while (cum[j] < s) j++;
+      const f = (s - cum[j-1]) / (cum[j] - cum[j-1]);
+      const x = quarter[j-1][0] + f*(quarter[j][0] - quarter[j-1][0]);
+      const y = quarter[j-1][1] + f*(quarter[j][1] - quarter[j-1][1]);
+      const ang = Math.atan2(y, x);
+      const m = Q(q, x, y, C.y1, ang, C.s, C.s, C.s);
+      stupaMat.solid.push(m); stupaMat[C.hole].push(m);
+      buddhaPlaced.dharmacakra[2].push(Q(q, x, y, C.y1 + .95*C.s, ang, 1.15*C.s, 1.15*C.s, 1.15*C.s));
+    }
+  }
+});
+
+// The summit stupa, closed, on its plinth and lotus.
+const SUMMIT = CIRC[2].y1;
+const summitProfile = [[0,0],[7.0,0],[7.0,.55],[6.7,.6],[6.7,1.05],[6.4,1.1],[6.2,1.25],[6.35,1.5],[6.1,1.8],[5.55,1.95],[5.15,2.05]];
+{
+  const N = 22;
+  for (let i = 1; i <= N; i++){
+    const u = i / N * .93;
+    summitProfile.push([5.15 * Math.sqrt(1 - u ** 2.4), 2.05 + 5.8*u]);
+  }
+  summitProfile.push([0, 2.05 + 5.8*.93]);
+}
+const domeTop = 2.05 + 5.8*.93;
+const summit = merge([
+  { g: lathe(summitProfile, 64), m: new THREE.Matrix4() },
+  { g: UNIT_BOX, m: mat4(0, domeTop + .55, 0, 0, 3.0, 1.3, 3.0) },
+  { g: UNIT_BOX, m: mat4(0, domeTop + 1.3, 0, 0, 3.3, .2, 3.3) },
+], 2);
+dress(new THREE.Mesh(summit, mats('stone', 3)), mats('stone', 3)).position.y = SUMMIT;
+const stub = new THREE.Group(); monument.add(stub);
+dress(new THREE.Mesh(merge([
+  { g: new THREE.CylinderGeometry(.75, 1.0, 1.2, 8), m: mat4(0, domeTop + 2.0, 0, Math.PI/8) },
+], 1)), mats('stone', 3), stub).position.y = SUMMIT;
+dress(new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, 1.4, 6)), mats('stone', 3), stub, false).position.y = SUMMIT + domeTop + 3.3;
+const chattra = new THREE.Group(); chattra.visible = false; monument.add(chattra);
+dress(new THREE.Mesh(merge([
+  { g: new THREE.CylinderGeometry(.75, 1.0, 1.0, 8), m: mat4(0, domeTop + 1.9, 0, Math.PI/8) },
+  { g: new THREE.CylinderGeometry(.32, .38, 6.2, 8), m: mat4(0, domeTop + 5.4, 0) },
+  { g: new THREE.CylinderGeometry(1.5, 1.6, .3, 24), m: mat4(0, domeTop + 3.6, 0) },
+  { g: new THREE.CylinderGeometry(1.15, 1.25, .28, 24), m: mat4(0, domeTop + 5.2, 0) },
+  { g: new THREE.CylinderGeometry(.8, .9, .26, 24), m: mat4(0, domeTop + 6.7, 0) },
+  { g: new THREE.SphereGeometry(.45, 16, 10), m: mat4(0, domeTop + 8.7, 0) },
+], 1)), mats('stone', 3), chattra).position.y = SUMMIT;
+
+/* ---------------------------------------------------------------------------
+   Commit the collected parts as meshes
+--------------------------------------------------------------------------- */
+function inst(geo, set, list, parent = monument){
+  const im = new THREE.InstancedMesh(geo, set[MODE.v], list.length);
+  list.forEach((m, i) => im.setMatrixAt(i, m));
+  im.instanceMatrix.needsUpdate = true;
+  im.computeBoundingSphere();
+  return dress(im, set, parent);
+}
+dress(new THREE.Mesh(merge(stepsBy[0], 2)), mats('stone', 0), encasement);
+dress(new THREE.Mesh(merge(stepsBy[1], 2)), mats('stone', 1));
+dress(new THREE.Mesh(merge(stepsBy[2], 2)), mats('stone', 2));
+dress(new THREE.Mesh(merge(balus, 2.6)), mats('stone', 1));
+dress(new THREE.Mesh(merge(gates, 1.5)), mats('stone', 1));
+inst(nicheGeo, mats('stone', 1), niches);
+inst(lionGeo, mats('stone', 0), lions);
+inst(finialGeo, mats('stone', 1), finials);
+inst(new THREE.BoxGeometry(1.0, .28, .34).translate(.4, 0, 0), mats('stone', 1), spouts);
+inst(stupaSolid, mats('stone', 2), stupaMat.solid);
+inst(BELL, mats('bellD', 2), stupaMat.D);
+inst(BELL, mats('bellS', 2), stupaMat.S);
+let buddhaCount = 0;
+for (const k in buddhaPlaced) for (const r of [1, 2]){
+  const list = buddhaPlaced[k][r];
+  if (list.length){ inst(BUDDHA[k], mats('stone', r), list); buddhaCount += list.length; }
+}
+
+// The plaza and the gallery floor around it.
+const plaza = dress(new THREE.Mesh(new THREE.PlaneGeometry(170, 170).rotateX(-Math.PI/2), mats('plaza', 0)), mats('plaza', 0), scene, false);
+plaza.position.y = -.02;
+{ const uv = plaza.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i)*170/6, uv.getY(i)*170/6); }
+const floorPlane = new THREE.Mesh(new THREE.CircleGeometry(900, 64).rotateX(-Math.PI/2),
+  patch(new THREE.MeshStandardMaterial({ color:0xE6E4DF, roughness:1 })));
+floorPlane.position.y = -.06; floorPlane.receiveShadow = true; scene.add(floorPlane);
+
+// Compass letters on the plaza.
+function label(text){
+  const t = canvasTex(128, 128, (g, w, h) => {
+    g.font = '300 84px Inter, Helvetica, Arial'; g.fillStyle = '#2F4F4F'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, w/2, h/2 + 4);
+  });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:t, transparent:true, depthWrite:false }));
+  s.scale.set(7, 7, 1); return s;
+}
+for (const [t, x, z] of [['N', 0, -78], ['E', 78, 0], ['S', 0, 78], ['W', -78, 0]]){
+  const s = label(t); s.position.set(x, 3, z); scene.add(s);
+}
+
+/* ---------------------------------------------------------------------------
+   Counts, from what was actually built
+--------------------------------------------------------------------------- */
+const rows = [
+  ['Square platforms', SQ.length],
+  ['Circular terraces', CIRC.length],
+  ['Corners per square platform', [...new Set(cornerCheck)].join(' / ')],
+  ['Niches with Buddhas (104 · 104 · 88 · 72 · 64)', niches.length],
+  ['Lattice stupas (32 · 24 · 16)', stupaMat.solid.length],
+  ['Buddhas in all', buddhaCount],
+  ['Stairways', 4],
+  ['Water spouts', spouts.length],
+  ['Balustrade finials', finials.length],
+  ['Foot : body : head, with Van Erp\'s spire', (() => {
+    const foot = SQ[1].y1, body = SQ[5].y1 - foot, head = SUMMIT + domeTop + 9.15 - SQ[5].y1, u = body / 6;
+    return `${(foot/u).toFixed(1)} : 6 : ${(head/u).toFixed(1)}`;
+  })()],
+  ['Height to the spire stump / to the chattra', `${(SUMMIT + domeTop + 2.6).toFixed(1)} m / ${(SUMMIT + domeTop + 9.15).toFixed(1)} m`],
+];
+document.getElementById('counts').innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+
+/* ---------------------------------------------------------------------------
+   Cameras and a small orbit control (no library)
+--------------------------------------------------------------------------- */
+const persp = new THREE.PerspectiveCamera(38, 1, .3, 2500);
+const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 600);
+let plan = false;
+const view = { target:new THREE.Vector3(0, 12, 0), theta:.7, phi:.98, r:215, zoom:1 };
+const goal = { target:view.target.clone(), theta:view.theta, phi:view.phi, r:view.r, zoom:1 };
+const LIM = { rMin:3, rMax:600, phiMin:.08, phiMax:1.55 };
+const DIRS = { E:{ rot:Math.PI/2, up:[-1,0,0] }, S:{ rot:0, up:[0,0,-1] }, W:{ rot:-Math.PI/2, up:[1,0,0] }, N:{ rot:Math.PI, up:[0,0,1] } };
+let dir = 'E';
+
+const VIEWS = {
+  aerial:  { target:[0, 12, 0],   theta:.7,   phi:.98, r:215 },
+  east:    { target:[0, 17, 0],   theta:Math.PI/2, phi:1.36, r:118 },
+  terrace: { target:[0, 27.5, 0], theta:.45,  phi:1.28, r:30 },
+  plan:    { target:[0, 0, 0],    zoom:1 },
+};
+function go(name){
+  const v = VIEWS[name];
+  plan = name === 'plan';
+  if (plan){ goal.target.set(0, 0, 0); goal.zoom = 1; view.zoom = goal.zoom; view.target.set(0, 0, 0); }
+  else {
+    goal.target.set(...v.target); goal.theta = nearestAngle(view.theta, v.theta); goal.phi = v.phi; goal.r = v.r;
+  }
+  document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === name));
+  resize();
+}
+function nearestAngle(from, to){ let d = (to - from) % (Math.PI*2); if (d > Math.PI) d -= Math.PI*2; if (d < -Math.PI) d += Math.PI*2; return from + d; }
+
+const ptrs = new Map(); let last = null, pinch = null, userMoved = false;
+const el = renderer.domElement;
+el.addEventListener('contextmenu', e => e.preventDefault());
+el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x:e.clientX, y:e.clientY, b:e.button, shift:e.shiftKey }); last = null; pinch = null; userMoved = true; });
+el.addEventListener('pointerup', e => { ptrs.delete(e.pointerId); last = null; pinch = null; });
+el.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); last = null; pinch = null; });
+el.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const p = ptrs.get(e.pointerId); p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 1){
+    if (last){
+      const dx = e.clientX - last.x, dy = e.clientY - last.y;
+      if (plan || p.b === 2 || p.shift) pan(dx, dy);
+      else { goal.theta -= dx * .006; goal.phi = clamp(goal.phi - dy * .005, LIM.phiMin, LIM.phiMax); }
+    }
+    last = { x:e.clientX, y:e.clientY };
+  } else if (ptrs.size === 2){
+    const [a, b] = [...ptrs.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x)/2, my = (a.y + b.y)/2;
+    if (pinch){ zoomBy(pinch.d / d); pan(mx - pinch.mx, my - pinch.my); }
+    pinch = { d, mx, my };
+  }
+});
+el.addEventListener('wheel', e => { e.preventDefault(); userMoved = true; zoomBy(Math.exp(e.deltaY * .0012)); }, { passive:false });
+function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+function zoomBy(f){
+  if (plan) goal.zoom = clamp(goal.zoom / f, .5, 12);
+  else goal.r = clamp(goal.r * f, LIM.rMin, LIM.rMax);
+}
+function pan(dx, dy){
+  const cam = plan ? ortho : persp;
+  const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+  const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+  let k;
+  if (plan) k = (ortho.top - ortho.bottom) / ortho.zoom / innerHeight;
+  else { k = 2 * view.r * Math.tan(persp.fov * Math.PI/360) / innerHeight; up.y = 0; up.normalize(); right.y = 0; right.normalize();
+    // dragging up moves forward over the ground
+    up.copy(new THREE.Vector3(-Math.sin(view.theta), 0, -Math.cos(view.theta))); }
+  goal.target.addScaledVector(right, -dx * k).addScaledVector(up, dy * k);
+  if (plan) goal.target.y = 0;
+}
+
+function resize(){
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h);
+  persp.aspect = w / h;
+  persp.fov = w / h < .8 ? 64 : 38;
+  persp.updateProjectionMatrix();
+  const half = 74, asp = w / h;
+  if (asp >= 1){ ortho.top = half; ortho.bottom = -half; ortho.left = -half*asp; ortho.right = half*asp; }
+  else { ortho.left = -half; ortho.right = half; ortho.top = half/asp; ortho.bottom = -half/asp; }
+  // On wide screens, shift the picture so the monument sits in the space beside the panel.
+  const open = w >= 900 && !document.getElementById('panel').classList.contains('folded');
+  const shift = open ? -(document.getElementById('panel').offsetWidth + 14) / 2 : 0;
+  for (const c of [persp, ortho]){
+    if (shift) c.setViewOffset(w, h, shift, 0, w, h); else c.clearViewOffset();
+  }
+  ortho.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+/* ---------------------------------------------------------------------------
+   Panel wiring
+--------------------------------------------------------------------------- */
+const $ = id => document.getElementById(id);
+document.querySelectorAll('#views button').forEach(b => b.onclick = () => go(b.dataset.v));
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => {
+  setMode(b.dataset.m);
+  document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x === b));
+  $('legend').classList.toggle('show', b.dataset.m === 'realm');
+});
+$('fold').onclick = () => { $('panel').classList.toggle('folded'); $('fold').textContent = $('panel').classList.contains('folded') ? '+' : '–'; resize(); };
+if (innerWidth < 640){ $('panel').classList.add('folded'); $('fold').textContent = '+'; }
+$('foot').onchange = e => { encasement.visible = !e.target.checked; };
+$('chattra').onchange = e => { chattra.visible = e.target.checked; stub.visible = !e.target.checked; };
+let spin = false; $('spin').onchange = e => { spin = e.target.checked; };
+
+function loadOverlay(file){
+  if (!file || !file.type.startsWith('image/')) return;
+  const url = URL.createObjectURL(file);
+  new THREE.TextureLoader().load(url, t => {
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    if (OV.ovMap.value) OV.ovMap.value.dispose();
+    OV.ovMap.value = t; OV.ovOn.value = $('ovShow').checked ? 1 : 0;
+    $('ovName').textContent = file.name;
+    URL.revokeObjectURL(url);
+  });
+}
+$('ovFile').onchange = e => loadOverlay(e.target.files[0]);
+$('ovShow').onchange = e => { OV.ovOn.value = e.target.checked && OV.ovMap.value ? 1 : 0; };
+$('ovOp').oninput = e => { OV.ovOpacity.value = +e.target.value; $('ovOpV').textContent = Math.round(e.target.value * 100) + '%'; };
+$('ovScale').oninput = e => { OV.ovSize.value = +e.target.value; $('ovScaleV').textContent = (+e.target.value).toFixed(0) + ' m'; };
+$('ovDir').onchange = e => { dir = e.target.value; OV.ovRot.value = DIRS[dir].rot; };
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('show'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('show'); });
+addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('show'); loadOverlay(e.dataTransfer.files[0]); });
+
+/* ---------------------------------------------------------------------------
+   Loop
+--------------------------------------------------------------------------- */
+resize();
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .1), f = 1 - Math.exp(-dt * 7);
+  if (spin && !plan) goal.theta += dt * .06;
+  view.theta += (goal.theta - view.theta) * f;
+  view.phi += (goal.phi - view.phi) * f;
+  view.r += (goal.r - view.r) * f;
+  view.zoom += (goal.zoom - view.zoom) * f;
+  view.target.lerp(goal.target, f);
+  let cam;
+  if (plan){
+    cam = ortho;
+    ortho.up.set(...DIRS[dir].up);
+    ortho.position.set(view.target.x, 200, view.target.z);
+    ortho.lookAt(view.target.x, 0, view.target.z);
+    ortho.zoom = view.zoom; ortho.updateProjectionMatrix();
+  } else {
+    cam = persp;
+    const sp = Math.sin(view.phi);
+    persp.position.set(view.target.x + view.r*sp*Math.sin(view.theta), view.target.y + view.r*Math.cos(view.phi), view.target.z + view.r*sp*Math.cos(view.theta));
+    if (persp.position.y < .8) persp.position.y = .8;
+    persp.lookAt(view.target);
+  }
+  renderer.render(scene, cam);
+});
+window.__boro = { go, setMode, OV, counts: rows };
+</script>
+</body>
+</html>
