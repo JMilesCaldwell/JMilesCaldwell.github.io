@@ -46,7 +46,11 @@
   td { padding:3px 0; border-bottom:1px solid #F0F0F0; }
   td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
   #legend { display:none; font-size:12px; margin:4px 0 8px; }
-  #legend.show { display:block; }
+  #legend.show, #mlegend.show { display:block; }
+  #mlegend { display:none; font-size:12px; margin:4px 0 8px; }
+  #mlegend p { font-size:12px; color:#4c6262; }
+  #mlegend div { margin:4px 0; }
+  #mlegend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:3px; vertical-align:-1px; }
   #legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
   .notes p { font-size:12px; color:#4c6262; }
   .notes .src { font-size:11px; color:var(--mute); }
@@ -96,18 +100,28 @@
         <button data-m="stone" class="on">Andesite</button>
         <button data-m="plaster">Plaster</button>
         <button data-m="realm">Three realms</button>
+        <button data-m="mandala">Mandala</button>
       </div>
       <div id="legend">
         <div><i style="background:#C8323C"></i>Kāmadhātu, the world of desire (the foot)</div>
         <div><i style="background:#F0962A"></i>Rūpadhātu, the world of form (the square galleries)</div>
         <div><i style="background:#F5D22E"></i>Ārūpadhātu, the formless (the circular terraces)</div>
       </div>
+      <div id="mlegend">
+        <p>Coloured after the NgalSo Borobudur mandala, read as a plan with its lower edge to the east. Its inner square carries the Kālacakra colours of the four directions, which fixes the reading.</p>
+        <div><i style="background:#026535"></i><i style="background:#BC1E0F"></i><i style="background:#FFEB01"></i><i style="background:#244E9A"></i>Five outer bands, in the colour of their side (east, south, west, north): the walkway on the encasement, the first balustrade, the first gallery, the second balustrade, the second gallery</div>
+        <div><i style="background:#F4F4F0;border:1px solid #ddd"></i>Five white bands: the third balustrade to the fifth</div>
+        <div><i style="background:#111"></i><i style="background:#C81E1E"></i><i style="background:#FEEC00"></i><i style="background:#F4F4F0;border:1px solid #ddd"></i>The inner square, on the top platform: east, south, west, north</div>
+        <div><i style="background:#F4F4F0;border:1px solid #ddd"></i><i style="background:#F50000"></i><i style="background:#211173"></i>The three rings of stupas: the circular terraces</div>
+        <div><i style="background:#F9E513"></i><i style="background:#111"></i>The summit stupa: its lotus base yellow, the dome black, the empty centre</div>
+        <div><i style="background:#010066"></i>The ground of the mandala: the plaza</div>
+      </div>
       <label class="chk"><input type="checkbox" id="foot"> Remove the encasement to show the hidden foot</label>
       <label class="chk"><input type="checkbox" id="chattra"> Van Erp's spire (raised 1911, later removed)</label>
     </section>
 
     <section>
-      <h2>Mandala overlay</h2>
+      <h2>Image overlay</h2>
       <p style="font-size:12px;color:#4c6262">An image is projected straight down onto the monument, as from a lantern above the summit. Best read in Plan view. Drop an image on the page, or choose one.</p>
       <label class="file">Choose image…<input type="file" id="ovFile" accept="image/*"></label><span id="ovName">none loaded</span>
       <label class="chk"><input type="checkbox" id="ovShow" checked> Show overlay</label>
@@ -357,9 +371,19 @@ latticeD.wrapT = latticeS.wrapT = THREE.ClampToEdgeWrapping;
 --------------------------------------------------------------------------- */
 const MODE = { v:'stone' };
 const REALM = [0xC8323C, 0xF0962A, 0xF5D22E, 0xF7F4EC];
+// Colours sampled from the NgalSo Borobudur mandala. Quarters: 0 east, 1 north, 2 west, 3 south.
+const MC = {
+  navy:0x010066, tan:0xC1A770, white:0xF4F4F0, black:0x141414, gold:0xD9A441,
+  green:0x026535, red:0xBC1E0F, yellow:0xFFEB01, blue:0x244E9A,
+  iRed:0xC81E1E, iYellow:0xFEEC00, ringR:0xF50000, ringN:0x211173, ringY:0xF9E513,
+};
+const OUTER = ['green', 'blue', 'yellow', 'red'];     // the coloured bands, by side
+const INNER = ['black', 'white', 'iYellow', 'iRed'];  // the inner square, by side
+// The ten square bands, outside in: walkway, balustrade 1, gallery 1, ... balustrade 5.
+const band = (b, q) => b <= 5 ? OUTER[q] : 'white';
 const matCache = {};
-function mats(role, realm){
-  const key = role + '|' + realm;
+function mats(role, realm, mk = 'stone'){
+  const key = role + '|' + realm + '|' + mk;
   if (matCache[key]) return matCache[key];
   const extra = {};
   let map = stoneTex, bump = .9;
@@ -377,6 +401,12 @@ function mats(role, realm){
     plaster: patch(new THREE.MeshStandardMaterial({ ...base, color:plaster })),
     realm: patch(new THREE.MeshStandardMaterial({ ...base, color: role === 'plaza' ? 0xE9E7E2 : REALM[realm] })),
   };
+  // Mandala dress: 'stone' keeps the andesite; 'vc' reads vertex colours, 'ic' instance colours.
+  if (mk === 'stone') set.mandala = set.stone;
+  else if (mk === 'gold') set.mandala = patch(new THREE.MeshStandardMaterial({ ...base, color:MC.gold, metalness:.55, roughness:.38 }));
+  else set.mandala = patch(new THREE.MeshStandardMaterial({ ...base, bumpMap:map, bumpScale:bump,
+    color: (mk === 'vc' || mk === 'ic') ? 0xffffff : MC[mk], vertexColors: mk === 'vc',
+    roughness: mk === 'black' ? .55 : .85 }));
   return matCache[key] = set;
 }
 const dressed = [];
@@ -392,7 +422,11 @@ function setMode(v){
   MODE.v = v;
   document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x.dataset.m === v));
   document.getElementById('legend').classList.toggle('show', v === 'realm');
-  for (const m of dressed){ const s = m.userData.set; m.material = Array.isArray(s) ? s.map(x => x[v]) : s[v]; }
+  document.getElementById('mlegend').classList.toggle('show', v === 'mandala');
+  for (const m of dressed){
+    const s = m.userData.set; m.material = Array.isArray(s) ? s.map(x => x[v]) : s[v];
+    if (m.userData.ic) m.instanceColor = v === 'mandala' ? m.userData.ic : null;
+  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -400,16 +434,17 @@ function setMode(v){
 --------------------------------------------------------------------------- */
 // Merge geometries; UVs projected from coordinates so long walls do not stretch the stone.
 function merge(parts, uvScale = 2){
-  const pos = [], nor = [], uv = [];
-  const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
-  for (const { g, m } of parts){
+  const pos = [], nor = [], uv = [], col = [];
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), white = new THREE.Color(1, 1, 1);
+  for (const { g, m, c } of parts){
+    const C = c ? new THREE.Color(MC[c]) : white;
     const ng = g.index ? g.toNonIndexed() : g;
     const P = ng.attributes.position, N = ng.attributes.normal;
     nm.getNormalMatrix(m);
     for (let i = 0; i < P.count; i++){
       v.fromBufferAttribute(P, i).applyMatrix4(m);
       n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
-      pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z);
+      pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); col.push(C.r, C.g, C.b);
       const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
       if (ay >= ax && ay >= az) uv.push(v.x/uvScale, v.z/uvScale);
       else if (ax >= az) uv.push(v.z/uvScale, v.y/uvScale);
@@ -420,6 +455,7 @@ function merge(parts, uvScale = 2){
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   out.computeBoundingSphere();
   return out;
 }
@@ -470,17 +506,24 @@ function octant(a, D, sw){
   p.push([a, b0(a)], [a-O1, b0(a)], [a-O1, b1(a)], [a-O2, b1(a)], [a-O2, a-O2]);
   return p;
 }
-function outline(a, D = 0, sw = 0){
+// One side, from diagonal corner to diagonal corner.
+function quarterPts(a, D = 0, sw = 0){
   const o = octant(a, D, sw);
   let lower = o.slice().reverse().map(([x, y]) => [x, -y]);
   if (D <= 0) lower = lower.slice(0, -1);       // (a, 0) would repeat
-  const quarter = [...lower, ...o], out = [];
-  for (let q = 0; q < 4; q++){
-    const c = Math.round(Math.cos(q*Math.PI/2)), s = Math.round(Math.sin(q*Math.PI/2));
-    quarter.forEach(([x, y], i) => { if (i) out.push([x*c - y*s, x*s + y*c]); });
-  }
+  return [...lower, ...o];
+}
+function rotPts(pts, q){
+  const c = Math.round(Math.cos(q*Math.PI/2)), s = Math.round(Math.sin(q*Math.PI/2));
+  return pts.map(([x, y]) => [x*c - y*s, x*s + y*c]);
+}
+function outline(a, D = 0, sw = 0){
+  const quarter = quarterPts(a, D, sw), out = [];
+  for (let q = 0; q < 4; q++) rotPts(quarter, q).forEach((p, i) => { if (i) out.push(p); });
   return out;
 }
+// The wedge of a platform that belongs to one side: the centre, then that side's outline.
+const wedge = (a, D, sw, q) => [[0, 0], ...rotPts(quarterPts(a, D, sw), q)];
 function superellipse(a, n, N = 240){
   const p = [];
   for (let i = 0; i < N; i++){
@@ -577,7 +620,7 @@ const nicheGeo = (() => {
 const encasement = new THREE.Group(); monument.add(encasement);
 const stepsBy = { 0:[], 1:[], 2:[] };        // stairway boxes, by realm
 const balus = [], gates = [];
-const finials = [], niches = [], spouts = [];
+const finials = [], niches = [], spouts = [], finialC = [], nicheC = [];
 let cornerCheck = [];
 
 function stairFlight(list, q, xOuter, inward, yFrom, yTo, sw){
@@ -591,13 +634,17 @@ function stairFlight(list, q, xOuter, inward, yFrom, yTo, sw){
 
 SQ.forEach((L, k) => {
   const D = L.y1 - L.floor;                  // the stairway slot is as deep as it is high
-  const slotted = outline(L.a, D, SW);
   const parent = k === 0 ? encasement : monument;
   const wallRealm = L.realm;
-  if (L.floor > L.y0){                        // hidden foot below, solid
-    dress(new THREE.Mesh(block(outline(L.a), L.y0, L.floor), [null, null]), [mats('floor', 0), mats(L.footWall, 0)]);
+  // Built side by side, so each side can take its own colour in the mandala dress.
+  for (let q = 0; q < 4; q++){
+    const floorMk = k === 0 ? band(1, q) : k === 5 ? INNER[q] : band(2*k + 1, q);
+    const wallMk = k === 0 ? band(1, q) : band(2*k, q);
+    if (L.floor > L.y0){                      // hidden foot below, solid
+      dress(new THREE.Mesh(block(wedge(L.a, 0, 0, q), L.y0, L.floor), [null, null]), [mats('floor', 0, floorMk), mats(L.footWall, 0, wallMk)]);
+    }
+    dress(new THREE.Mesh(block(wedge(L.a, D, SW, q), L.floor, L.y1), [null, null]), [mats('floor', wallRealm, floorMk), mats(L.wall, wallRealm, wallMk)], parent);
   }
-  dress(new THREE.Mesh(block(slotted, L.floor, L.y1), [null, null]), [mats('floor', wallRealm), mats(L.wall, wallRealm)], parent);
   cornerCheck.push(convexCorners(outline(L.a)));
 
   for (let q = 0; q < 4; q++) stairFlight(stepsBy[k === 0 ? 0 : 1], q, L.a, true, L.floor, L.y1, SW);
@@ -613,11 +660,11 @@ SQ.forEach((L, k) => {
         if (Math.abs(x0 - x1) < 1e-6){         // parallel to the side: inward is -x
           const len = Math.abs(y1 - y0) + (i === 0 ? BT/2 : BT);
           const cy = (y0 + y1)/2 + (i === 0 ? BT/4 : 0);
-          balus.push({ g:UNIT_BOX, m: Q(q, x0 - BT/2, sgn*cy, top + BH/2, 0, BT, BH, len) });
+          balus.push({ g:UNIT_BOX, m: Q(q, x0 - BT/2, sgn*cy, top + BH/2, 0, BT, BH, len), c: band(2*k, q) });
         } else {                               // a step: inward is towards the axis
           const len = Math.abs(x1 - x0) + BT;
-          balus.push({ g:UNIT_BOX, m: Q(q, (x0 + x1)/2, sgn*(y0 - BT/2), top + BH/2, 0, len, BH, BT) });
-          finials.push(Q(q, (x0 + x1)/2, sgn*(y0 - BT/2), top + BH, 0, 1, 1, 1));
+          balus.push({ g:UNIT_BOX, m: Q(q, (x0 + x1)/2, sgn*(y0 - BT/2), top + BH/2, 0, len, BH, BT), c: band(2*k, q) });
+          finials.push(Q(q, (x0 + x1)/2, sgn*(y0 - BT/2), top + BH, 0, 1, 1, 1)); finialC.push(band(2*k, q));
         }
       }
       // Niches: shared out over the three faces by length, evenly within each.
@@ -630,12 +677,12 @@ SQ.forEach((L, k) => {
         const n = alloc[fi], step = (yb - ya) / n, cx = x - BT/2;
         for (let i = 0; i < n; i++){
           const y = ya + (i + .5) * step;
-          niches.push(Q(q, cx, sgn*y, top + BH, 0));
+          niches.push(Q(q, cx, sgn*y, top + BH, 0)); nicheC.push(band(2*k, q));
           const mud = k === 5 ? 'vitarka' : SIDE_MUDRA[q];
           buddhaPlaced[mud][1].push(Q(q, cx + .05, sgn*y, top + BH + .09, 0, .95, .95, .95));
-          if (i < n - 1) finials.push(Q(q, cx, sgn*(y + step/2), top + BH, 0));
+          if (i < n - 1){ finials.push(Q(q, cx, sgn*(y + step/2), top + BH, 0)); finialC.push(band(2*k, q)); }
         }
-        finials.push(Q(q, cx, sgn*(yb - .3), top + BH, 0, 1.15, 1.15, 1.15));
+        finials.push(Q(q, cx, sgn*(yb - .3), top + BH, 0, 1.15, 1.15, 1.15)); finialC.push(band(2*k, q));
       });
       // Water spouts at the convex corners, just under the gallery floor: five per quarter.
       const sp = [[a, B0], [a-O1, B1]];
@@ -650,7 +697,7 @@ SQ.forEach((L, k) => {
     gates.push({ g:UNIT_BOX, m: Q(q, gx, 0, top + 3.6, 0, BT + .15, .32, 2*j + .2) });
     gates.push({ g:UNIT_BOX, m: Q(q, gx, 0, top + 3.92, 0, BT - .1, .32, 2*j - .6) });
     gates.push({ g:new THREE.SphereGeometry(.42, 12, 8), m: Q(q, gx + BT/2 + .12, 0, top + 3.2, 0, .45, 1, 1) });
-    finials.push(Q(q, gx, 0, top + 4.08, 0, 1.4, 1.4, 1.4));
+    finials.push(Q(q, gx, 0, top + 4.08, 0, 1.4, 1.4, 1.4)); finialC.push('tan');
   }
 });
 
@@ -671,7 +718,7 @@ function ringWall(aBase, dIn, dOut, h){
 }
 ringWall(SQ[0].a, 0, .7, .35);
 ringWall(SQ[0].a, 1.15, 1.9, .45);
-dress(new THREE.Mesh(merge(undag, 2)), mats('stone', 0));
+dress(new THREE.Mesh(merge(undag, 2)), mats('stone', 0, 'tan'));
 
 // Guardian lions on pedestals, a pair before each stairway, out on the plaza.
 const lionGeo = (() => {
@@ -715,7 +762,8 @@ const stupaSolid = merge([
 const stupaMat = { solid:[], D:[], S:[] };
 
 CIRC.forEach((C, k) => {
-  dress(new THREE.Mesh(block(superellipse(C.a, C.n), C.y0, C.y1), [null, null]), [mats('floor', 2), mats('plain', 2)]);
+  const ringMk = ['white', 'ringR', 'ringN'][k];
+  dress(new THREE.Mesh(block(superellipse(C.a, C.n), C.y0, C.y1), [null, null]), [mats('floor', 2, ringMk), mats('plain', 2, ringMk)]);
   for (let q = 0; q < 4; q++) stairFlight(stepsBy[2], q, C.a, false, C.y0, C.y1, 1.0);
   // Stupas spaced by arc length along the ring, a clear passage left on each axis.
   const quarter = []; const M = 400;
@@ -753,16 +801,19 @@ const summitProfile = [[0,0],[7.0,0],[7.0,.55],[6.7,.6],[6.7,1.05],[6.4,1.1],[6.
   summitProfile.push([0, 2.05 + 5.8*.93]);
 }
 const domeTop = 2.05 + 5.8*.93;
+const LOTUS_PTS = 11;                     // plinth and lotus are the first points of the profile
+dress(new THREE.Mesh(merge([{ g: lathe([...summitProfile.slice(0, LOTUS_PTS), [0, 2.05]], 64), m: new THREE.Matrix4() }], 2)),
+  mats('stone', 3, 'ringY')).position.y = SUMMIT;
 const summit = merge([
-  { g: lathe(summitProfile, 64), m: new THREE.Matrix4() },
+  { g: lathe(summitProfile.slice(LOTUS_PTS - 1), 64), m: new THREE.Matrix4() },
   { g: UNIT_BOX, m: mat4(0, domeTop + .55, 0, 0, 3.0, 1.3, 3.0) },
   { g: UNIT_BOX, m: mat4(0, domeTop + 1.3, 0, 0, 3.3, .2, 3.3) },
 ], 2);
-dress(new THREE.Mesh(summit, mats('stone', 3)), mats('stone', 3)).position.y = SUMMIT;
+dress(new THREE.Mesh(summit), mats('stone', 3, 'black')).position.y = SUMMIT;
 const stub = new THREE.Group(); monument.add(stub);
 dress(new THREE.Mesh(merge([
   { g: new THREE.CylinderGeometry(.75, 1.0, 1.2, 8), m: mat4(0, domeTop + 2.0, 0, Math.PI/8) },
-], 1)), mats('stone', 3), stub).position.y = SUMMIT;
+], 1)), mats('stone', 3, 'black'), stub).position.y = SUMMIT;
 dress(new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, 1.4, 6)), mats('stone', 3), stub, false).position.y = SUMMIT + domeTop + 3.3;
 const chattra = new THREE.Group(); chattra.visible = false; monument.add(chattra);
 dress(new THREE.Mesh(merge([
@@ -772,38 +823,43 @@ dress(new THREE.Mesh(merge([
   { g: new THREE.CylinderGeometry(1.15, 1.25, .28, 24), m: mat4(0, domeTop + 5.2, 0) },
   { g: new THREE.CylinderGeometry(.8, .9, .26, 24), m: mat4(0, domeTop + 6.7, 0) },
   { g: new THREE.SphereGeometry(.45, 16, 10), m: mat4(0, domeTop + 8.7, 0) },
-], 1)), mats('stone', 3), chattra).position.y = SUMMIT;
+], 1)), mats('stone', 3, 'black'), chattra).position.y = SUMMIT;
 
 /* ---------------------------------------------------------------------------
    Commit the collected parts as meshes
 --------------------------------------------------------------------------- */
-function inst(geo, set, list, parent = monument){
+function inst(geo, set, list, parent = monument, colours){
   const im = new THREE.InstancedMesh(geo, set[MODE.v], list.length);
   list.forEach((m, i) => im.setMatrixAt(i, m));
   im.instanceMatrix.needsUpdate = true;
   im.computeBoundingSphere();
+  if (colours){                              // kept aside; worn only in the mandala dress
+    const c = new THREE.Color();
+    colours.forEach((k, i) => im.setColorAt(i, c.setHex(MC[k])));
+    im.userData.ic = im.instanceColor; im.instanceColor = null;
+  }
   return dress(im, set, parent);
 }
-dress(new THREE.Mesh(merge(stepsBy[0], 2)), mats('stone', 0), encasement);
-dress(new THREE.Mesh(merge(stepsBy[1], 2)), mats('stone', 1));
-dress(new THREE.Mesh(merge(stepsBy[2], 2)), mats('stone', 2));
-dress(new THREE.Mesh(merge(balus, 2.6)), mats('stone', 1));
-dress(new THREE.Mesh(merge(gates, 1.5)), mats('stone', 1));
-inst(nicheGeo, mats('stone', 1), niches);
-inst(lionGeo, mats('stone', 0), lions);
-inst(finialGeo, mats('stone', 1), finials);
-inst(new THREE.BoxGeometry(1.0, .28, .34).translate(.4, 0, 0), mats('stone', 1), spouts);
+dress(new THREE.Mesh(merge(stepsBy[0], 2)), mats('stone', 0, 'tan'), encasement);
+dress(new THREE.Mesh(merge(stepsBy[1], 2)), mats('stone', 1, 'tan'));
+dress(new THREE.Mesh(merge(stepsBy[2], 2)), mats('stone', 2, 'tan'));
+dress(new THREE.Mesh(merge(balus, 2.6)), mats('stone', 1, 'vc'));
+dress(new THREE.Mesh(merge(gates, 1.5)), mats('stone', 1, 'tan'));
+inst(nicheGeo, mats('stone', 1, 'ic'), niches, monument, nicheC);
+inst(lionGeo, mats('stone', 0, 'tan'), lions);
+inst(finialGeo, mats('stone', 1, 'ic'), finials, monument, finialC);
+inst(new THREE.BoxGeometry(1.0, .28, .34).translate(.4, 0, 0), mats('stone', 1, 'tan'), spouts);
 inst(stupaSolid, mats('stone', 2), stupaMat.solid);
 inst(BELL, mats('bellD', 2), stupaMat.D);
 inst(BELL, mats('bellS', 2), stupaMat.S);
 let buddhaCount = 0;
 for (const k in buddhaPlaced) for (const r of [1, 2]){
   const list = buddhaPlaced[k][r];
-  if (list.length){ inst(BUDDHA[k], mats('stone', r), list); buddhaCount += list.length; }
+  if (list.length){ inst(BUDDHA[k], mats('stone', r, 'gold'), list); buddhaCount += list.length; }
 }
 
 // The plaza and the gallery floor around it.
-const plaza = dress(new THREE.Mesh(new THREE.PlaneGeometry(170, 170).rotateX(-Math.PI/2), mats('plaza', 0)), mats('plaza', 0), scene, false);
+const plaza = dress(new THREE.Mesh(new THREE.PlaneGeometry(170, 170).rotateX(-Math.PI/2)), mats('plaza', 0, 'navy'), scene, false);
 plaza.position.y = -.02;
 { const uv = plaza.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i)*170/6, uv.getY(i)*170/6); }
 const floorPlane = new THREE.Mesh(new THREE.CircleGeometry(900, 64).rotateX(-Math.PI/2),
