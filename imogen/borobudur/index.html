@@ -46,11 +46,26 @@
   td { padding:3px 0; border-bottom:1px solid #F0F0F0; }
   td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
   #legend { display:none; font-size:12px; margin:4px 0 8px; }
-  #legend.show, #mlegend.show { display:block; }
-  #mlegend { display:none; font-size:12px; margin:4px 0 8px; }
-  #mlegend p { font-size:12px; color:#4c6262; }
-  #mlegend div { margin:4px 0; }
-  #mlegend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:3px; vertical-align:-1px; }
+  #legend.show { display:block; }
+  .seg.sub { display:none; margin-top:-2px; }
+  .seg.sub.show { display:flex; }
+  .seg.sub button { font-size:11.5px; padding:3px 9px; }
+  .walk { font:inherit; font-size:12.5px; width:100%; margin:2px 0 6px; padding:8px 10px; cursor:pointer;
+    background:#fff; color:var(--slate); border:1px solid var(--slate); border-radius:3px; letter-spacing:.02em; }
+  .walk:hover { background:var(--slate); color:#fff; }
+  #walkhud { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); display:none; gap:12px; align-items:center;
+    padding:7px 8px 7px 16px; font-size:12px; color:var(--slate); background:rgba(255,255,255,.86);
+    border:1px solid var(--line); border-radius:4px; z-index:6; white-space:nowrap; }
+  #walkhud button { font:inherit; font-size:12px; color:var(--slate); background:#fff; border:1px solid var(--line); border-radius:3px; padding:4px 10px; cursor:pointer; }
+  #cross { position:fixed; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%;
+    background:rgba(255,255,255,.75); box-shadow:0 0 0 1px rgba(47,79,79,.35); display:none; z-index:6; pointer-events:none; }
+  #touchpad { position:fixed; right:18px; bottom:70px; display:none; flex-direction:column; gap:10px; z-index:6; }
+  #touchpad button { width:58px; height:58px; font-size:20px; color:var(--slate); background:rgba(255,255,255,.8);
+    border:1px solid var(--line); border-radius:50%; touch-action:none; }
+  body.walking #panel, body.walking #back, body.walking #hint { display:none; }
+  body.walking #walkhud { display:flex; }
+  body.walking.locked #cross { display:block; }
+  @media (pointer:coarse) { body.walking #touchpad { display:flex; } }
   #legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
   .notes p { font-size:12px; color:#4c6262; }
   .notes .src { font-size:11px; color:var(--mute); }
@@ -59,9 +74,6 @@
     background:rgba(255,255,255,.85); border:1px solid var(--line); border-radius:3px; padding:5px 10px; z-index:5; }
   #hint { position:fixed; right:14px; bottom:12px; font-size:11.5px; color:var(--mute);
     background:rgba(255,255,255,.8); border:1px solid var(--line); border-radius:3px; padding:5px 10px; z-index:4; }
-  #drop { position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:9;
-    background:rgba(242,241,238,.85); font-size:15px; letter-spacing:.04em; }
-  #drop.show { display:flex; }
   .es-legal { display:none; }
 
   @media (max-width:640px) {
@@ -77,12 +89,10 @@
 <aside id="panel">
   <header>
     <h1>Borobudur</h1>
-    <div class="meta">Central Java · c. 780–833 · scale model in metres</div>
+    <div class="meta">Central Java</div>
     <button id="fold" aria-label="Fold panel">–</button>
   </header>
   <div id="body">
-    <p>A Mahāyāna monument built over a hill: six square platforms, three circular terraces and one closed stupa at the summit. Pilgrims climb it as a path, keeping the monument to their right, from the world of desire to the formless.</p>
-
     <section>
       <h2>View</h2>
       <div class="seg" id="views">
@@ -91,6 +101,7 @@
         <button data-v="east">East stairway</button>
         <button data-v="terrace">Terraces</button>
       </div>
+      <button id="walkBtn" class="walk">Walk through</button>
       <label class="chk"><input type="checkbox" id="spin"> Turntable</label>
     </section>
 
@@ -102,59 +113,26 @@
         <button data-m="realm">Three realms</button>
         <button data-m="mandala">Mandala</button>
       </div>
+      <div class="seg sub" id="palettes">
+        <button data-p="painting" class="on">Painting</button>
+        <button data-p="drawing">Drawing</button>
+      </div>
       <div id="legend">
-        <div><i style="background:#C8323C"></i>Kāmadhātu, the world of desire (the foot)</div>
-        <div><i style="background:#F0962A"></i>Rūpadhātu, the world of form (the square galleries)</div>
-        <div><i style="background:#F5D22E"></i>Ārūpadhātu, the formless (the circular terraces)</div>
+        <div><i style="background:#C8323C"></i>Kāmadhātu</div>
+        <div><i style="background:#F0962A"></i>Rūpadhātu</div>
+        <div><i style="background:#F5D22E"></i>Ārūpadhātu</div>
       </div>
-      <div id="mlegend">
-        <p>Coloured after the NgalSo Borobudur mandala, read as a plan with its lower edge to the east. Its inner square carries the Kālacakra colours of the four directions, which fixes the reading.</p>
-        <div><i style="background:#026535"></i><i style="background:#BC1E0F"></i><i style="background:#FFEB01"></i><i style="background:#244E9A"></i>Five outer bands, in the colour of their side (east, south, west, north): the walkway on the encasement, the first balustrade, the first gallery, the second balustrade, the second gallery</div>
-        <div><i style="background:#F4F4F0;border:1px solid #ddd"></i>Five white bands: the third balustrade to the fifth</div>
-        <div><i style="background:#111"></i><i style="background:#C81E1E"></i><i style="background:#FEEC00"></i><i style="background:#F4F4F0;border:1px solid #ddd"></i>The inner square, on the top platform: east, south, west, north</div>
-        <div><i style="background:#F4F4F0;border:1px solid #ddd"></i><i style="background:#F50000"></i><i style="background:#211173"></i>The three rings of stupas: the circular terraces</div>
-        <div><i style="background:#F9E513"></i><i style="background:#111"></i>The summit stupa: its lotus base yellow, the dome black, the empty centre</div>
-        <div><i style="background:#010066"></i>The ground of the mandala: the plaza</div>
-      </div>
-      <label class="chk"><input type="checkbox" id="foot"> Remove the encasement to show the hidden foot</label>
-      <label class="chk"><input type="checkbox" id="chattra"> Van Erp's spire (raised 1911, later removed)</label>
-    </section>
-
-    <section>
-      <h2>Image overlay</h2>
-      <p style="font-size:12px;color:#4c6262">An image is projected straight down onto the monument, as from a lantern above the summit. Best read in Plan view. Drop an image on the page, or choose one.</p>
-      <label class="file">Choose image…<input type="file" id="ovFile" accept="image/*"></label><span id="ovName">none loaded</span>
-      <label class="chk"><input type="checkbox" id="ovShow" checked> Show overlay</label>
-      <div class="row"><span>Opacity</span><input type="range" id="ovOp" min="0" max="1" step="0.01" value="0.7"><b id="ovOpV">70%</b></div>
-      <div class="row"><span>Width</span><input type="range" id="ovScale" min="90" max="180" step="0.5" value="130"><b id="ovScaleV">130 m</b></div>
-      <div class="row"><span>Lower edge faces</span>
-        <select id="ovDir">
-          <option value="E">East (main stairway)</option>
-          <option value="S">South</option>
-          <option value="W">West</option>
-          <option value="N">North</option>
-        </select>
-      </div>
-      <p style="font-size:11.5px;color:var(--mute)">Plan view turns with this setting, so the lower edge of the image is always at the bottom of the screen.</p>
-    </section>
-
-    <section>
-      <h2>Counted in this model</h2>
-      <table id="counts"></table>
-    </section>
-
-    <section class="notes">
-      <h2>Notes</h2>
-      <p>The Buddhas in the balustrade niches face outwards, and their gesture changes with the direction they face: east, touching the earth (bhūmisparśa); south, giving (varada); west, meditation (dhyāna); north, fearlessness (abhaya). On the fifth balustrade, on all four sides, reasoning (vitarka). The seventy-two Buddhas in the lattice stupas turn the wheel of teaching (dharmacakra).</p>
-      <p>Base 123 m square with the encasement; restored height about 35 m. The heights keep the foot : body : head proportion of 4 : 6 : 9 that Atmadi found in the monument. Seventy-two lattice stupas in rings of 32, 24 and 16, diamond openings on the lower two terraces and square on the top. Twenty corners to each square platform; one hundred water spouts. The encasement walkway (about 7.1 m wide, 3.5 m above the Kāmadhātu floor) and the water channel at the foot follow the 1973 restoration survey of the southwest corner. The widths of the upper galleries and the heights of the upper levels are estimates read from plans and photographs. The reliefs are suggested, not reproduced.</p>
-      <p class="src">Sources: survey figures as summarised by UNESCO and the Borobudur conservation literature, published plans after Krom and Van Erp, the 1973 survey drawing of the Kāmadhātu floor (Haryono, scale 1:20), and photographs.</p>
+      <label class="chk"><input type="checkbox" id="foot"> Hidden foot</label>
+      <label class="chk"><input type="checkbox" id="chattra"> Van Erp's spire</label>
     </section>
   </div>
 </aside>
 
 <a id="back" href="../index.html">← Imogen</a>
 <div id="hint">Drag to turn · pinch or scroll to zoom · two fingers or right-drag to move</div>
-<div id="drop">Release to project the image onto the monument</div>
+<div id="walkhud"><span id="walkmsg">Click to look around</span><button id="walkLeave">Leave</button></div>
+<div id="cross"></div>
+<div id="touchpad"><button id="tFwd" aria-label="Walk forward">▲</button><button id="tBack" aria-label="Walk back">▼</button></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -371,16 +349,28 @@ latticeD.wrapT = latticeS.wrapT = THREE.ClampToEdgeWrapping;
 --------------------------------------------------------------------------- */
 const MODE = { v:'stone' };
 const REALM = [0xC8323C, 0xF0962A, 0xF5D22E, 0xF7F4EC];
-// Colours sampled from the NgalSo Borobudur mandala. Quarters: 0 east, 1 north, 2 west, 3 south.
-const MC = {
-  navy:0x010066, tan:0xC1A770, white:0xF4F4F0, black:0x141414, gold:0xD9A441,
-  green:0x026535, red:0xBC1E0F, yellow:0xFFEB01, blue:0x244E9A,
-  iRed:0xC81E1E, iYellow:0xFEEC00, ringR:0xF50000, ringN:0x211173, ringY:0xF9E513,
+// Two readings of the NgalSo Borobudur mandala, colours sampled from each image.
+// Keys are places, not colours: quarters 0 east, 1 north, 2 west, 3 south.
+const PALETTES = {
+  painting: {
+    sideE:0x084864, sideN:0x1C8359, sideW:0xAC1447, sideS:0xEE733D, zone:0xDCD5D3,
+    innerE:0x2A1E22, innerN:0xE4DEDC, innerW:0xF48045, innerS:0xC9243A,
+    ring1:0xE2D8DC, ring2:0xD52C3C, ring3:0x1E628D, lotus:0xF19952, dome:0xF2EEE8,   // Vairocana, white
+    ground:0xC7AD60, trim:0xCDB680, gold:0xD9A441,
+  },
+  drawing: {
+    sideE:0x026535, sideN:0x244E9A, sideW:0xFFEB01, sideS:0xBC1E0F, zone:0xF4F4F0,
+    innerE:0x141414, innerN:0xF4F4F0, innerW:0xFEEC00, innerS:0xC81E1E,
+    ring1:0xF4F4F0, ring2:0xF50000, ring3:0x211173, lotus:0xF9E513, dome:0x141414,
+    ground:0x010066, trim:0xC1A770, gold:0xD9A441,
+  },
 };
-const OUTER = ['green', 'blue', 'yellow', 'red'];     // the coloured bands, by side
-const INNER = ['black', 'white', 'iYellow', 'iRed'];  // the inner square, by side
+const MC = { ...PALETTES.painting };
+const OUTER = ['sideE', 'sideN', 'sideW', 'sideS'];     // the coloured bands, by side
+const INNER = ['innerE', 'innerN', 'innerW', 'innerS']; // the inner square, by side
 // The ten square bands, outside in: walkway, balustrade 1, gallery 1, ... balustrade 5.
-const band = (b, q) => b <= 5 ? OUTER[q] : 'white';
+const band = (b, q) => b <= 5 ? OUTER[q] : 'zone';
+const mandalaMats = [];
 const matCache = {};
 function mats(role, realm, mk = 'stone'){
   const key = role + '|' + realm + '|' + mk;
@@ -404,9 +394,12 @@ function mats(role, realm, mk = 'stone'){
   // Mandala dress: 'stone' keeps the andesite; 'vc' reads vertex colours, 'ic' instance colours.
   if (mk === 'stone') set.mandala = set.stone;
   else if (mk === 'gold') set.mandala = patch(new THREE.MeshStandardMaterial({ ...base, color:MC.gold, metalness:.55, roughness:.38 }));
-  else set.mandala = patch(new THREE.MeshStandardMaterial({ ...base, bumpMap:map, bumpScale:bump,
-    color: (mk === 'vc' || mk === 'ic') ? 0xffffff : MC[mk], vertexColors: mk === 'vc',
-    roughness: mk === 'black' ? .55 : .85 }));
+  else {
+    set.mandala = patch(new THREE.MeshStandardMaterial({ ...base, bumpMap:map, bumpScale:bump,
+      color: (mk === 'vc' || mk === 'ic') ? 0xffffff : MC[mk], vertexColors: mk === 'vc',
+      roughness: mk === 'dome' ? .6 : .85 }));
+    if (MC[mk] !== undefined) mandalaMats.push([set.mandala, mk]);
+  }
   return matCache[key] = set;
 }
 const dressed = [];
@@ -418,11 +411,29 @@ function dress(mesh, set, parent = monument, shadows = true){
   parent.add(mesh); dressed.push(mesh);
   return mesh;
 }
+function setPalette(name){
+  Object.assign(MC, PALETTES[name]);
+  for (const [m, mk] of mandalaMats) m.color.setHex(MC[mk]);
+  const c = new THREE.Color();
+  for (const m of dressed){
+    const runs = m.geometry.userData.runs;
+    if (runs){
+      const col = m.geometry.attributes.color; let i = 0;
+      for (const [k, n] of runs){ c.setHex(k ? MC[k] : 0xffffff); for (let j = 0; j < n; j++, i++) col.setXYZ(i, c.r, c.g, c.b); }
+      col.needsUpdate = true;
+    }
+    if (m.userData.icKeys){
+      m.userData.icKeys.forEach((k, i) => m.userData.ic.setXYZ(i, ...c.setHex(MC[k]).toArray()));
+      m.userData.ic.needsUpdate = true;
+    }
+  }
+  document.querySelectorAll('#palettes button').forEach(x => x.classList.toggle('on', x.dataset.p === name));
+}
 function setMode(v){
   MODE.v = v;
   document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x.dataset.m === v));
   document.getElementById('legend').classList.toggle('show', v === 'realm');
-  document.getElementById('mlegend').classList.toggle('show', v === 'mandala');
+  document.getElementById('palettes').classList.toggle('show', v === 'mandala');
   for (const m of dressed){
     const s = m.userData.set; m.material = Array.isArray(s) ? s.map(x => x[v]) : s[v];
     if (m.userData.ic) m.instanceColor = v === 'mandala' ? m.userData.ic : null;
@@ -436,11 +447,13 @@ function setMode(v){
 function merge(parts, uvScale = 2){
   const pos = [], nor = [], uv = [], col = [];
   const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), white = new THREE.Color(1, 1, 1);
+  const runs = [];
   for (const { g, m, c } of parts){
     const C = c ? new THREE.Color(MC[c]) : white;
     const ng = g.index ? g.toNonIndexed() : g;
     const P = ng.attributes.position, N = ng.attributes.normal;
     nm.getNormalMatrix(m);
+    runs.push([c || null, P.count]);
     for (let i = 0; i < P.count; i++){
       v.fromBufferAttribute(P, i).applyMatrix4(m);
       n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
@@ -457,6 +470,7 @@ function merge(parts, uvScale = 2){
   out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   out.computeBoundingSphere();
+  if (parts.some(p => p.c)) out.userData.runs = runs;
   return out;
 }
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -697,7 +711,7 @@ SQ.forEach((L, k) => {
     gates.push({ g:UNIT_BOX, m: Q(q, gx, 0, top + 3.6, 0, BT + .15, .32, 2*j + .2) });
     gates.push({ g:UNIT_BOX, m: Q(q, gx, 0, top + 3.92, 0, BT - .1, .32, 2*j - .6) });
     gates.push({ g:new THREE.SphereGeometry(.42, 12, 8), m: Q(q, gx + BT/2 + .12, 0, top + 3.2, 0, .45, 1, 1) });
-    finials.push(Q(q, gx, 0, top + 4.08, 0, 1.4, 1.4, 1.4)); finialC.push('tan');
+    finials.push(Q(q, gx, 0, top + 4.08, 0, 1.4, 1.4, 1.4)); finialC.push('trim');
   }
 });
 
@@ -718,7 +732,7 @@ function ringWall(aBase, dIn, dOut, h){
 }
 ringWall(SQ[0].a, 0, .7, .35);
 ringWall(SQ[0].a, 1.15, 1.9, .45);
-dress(new THREE.Mesh(merge(undag, 2)), mats('stone', 0, 'tan'));
+dress(new THREE.Mesh(merge(undag, 2)), mats('stone', 0, 'trim'));
 
 // Guardian lions on pedestals, a pair before each stairway, out on the plaza.
 const lionGeo = (() => {
@@ -762,7 +776,7 @@ const stupaSolid = merge([
 const stupaMat = { solid:[], D:[], S:[] };
 
 CIRC.forEach((C, k) => {
-  const ringMk = ['white', 'ringR', 'ringN'][k];
+  const ringMk = ['ring1', 'ring2', 'ring3'][k];
   dress(new THREE.Mesh(block(superellipse(C.a, C.n), C.y0, C.y1), [null, null]), [mats('floor', 2, ringMk), mats('plain', 2, ringMk)]);
   for (let q = 0; q < 4; q++) stairFlight(stepsBy[2], q, C.a, false, C.y0, C.y1, 1.0);
   // Stupas spaced by arc length along the ring, a clear passage left on each axis.
@@ -803,17 +817,17 @@ const summitProfile = [[0,0],[7.0,0],[7.0,.55],[6.7,.6],[6.7,1.05],[6.4,1.1],[6.
 const domeTop = 2.05 + 5.8*.93;
 const LOTUS_PTS = 11;                     // plinth and lotus are the first points of the profile
 dress(new THREE.Mesh(merge([{ g: lathe([...summitProfile.slice(0, LOTUS_PTS), [0, 2.05]], 64), m: new THREE.Matrix4() }], 2)),
-  mats('stone', 3, 'ringY')).position.y = SUMMIT;
+  mats('stone', 3, 'lotus')).position.y = SUMMIT;
 const summit = merge([
   { g: lathe(summitProfile.slice(LOTUS_PTS - 1), 64), m: new THREE.Matrix4() },
   { g: UNIT_BOX, m: mat4(0, domeTop + .55, 0, 0, 3.0, 1.3, 3.0) },
   { g: UNIT_BOX, m: mat4(0, domeTop + 1.3, 0, 0, 3.3, .2, 3.3) },
 ], 2);
-dress(new THREE.Mesh(summit), mats('stone', 3, 'black')).position.y = SUMMIT;
+dress(new THREE.Mesh(summit), mats('stone', 3, 'dome')).position.y = SUMMIT;
 const stub = new THREE.Group(); monument.add(stub);
 dress(new THREE.Mesh(merge([
   { g: new THREE.CylinderGeometry(.75, 1.0, 1.2, 8), m: mat4(0, domeTop + 2.0, 0, Math.PI/8) },
-], 1)), mats('stone', 3, 'black'), stub).position.y = SUMMIT;
+], 1)), mats('stone', 3, 'dome'), stub).position.y = SUMMIT;
 dress(new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, 1.4, 6)), mats('stone', 3), stub, false).position.y = SUMMIT + domeTop + 3.3;
 const chattra = new THREE.Group(); chattra.visible = false; monument.add(chattra);
 dress(new THREE.Mesh(merge([
@@ -823,7 +837,7 @@ dress(new THREE.Mesh(merge([
   { g: new THREE.CylinderGeometry(1.15, 1.25, .28, 24), m: mat4(0, domeTop + 5.2, 0) },
   { g: new THREE.CylinderGeometry(.8, .9, .26, 24), m: mat4(0, domeTop + 6.7, 0) },
   { g: new THREE.SphereGeometry(.45, 16, 10), m: mat4(0, domeTop + 8.7, 0) },
-], 1)), mats('stone', 3, 'black'), chattra).position.y = SUMMIT;
+], 1)), mats('stone', 3, 'dome'), chattra).position.y = SUMMIT;
 
 /* ---------------------------------------------------------------------------
    Commit the collected parts as meshes
@@ -836,30 +850,30 @@ function inst(geo, set, list, parent = monument, colours){
   if (colours){                              // kept aside; worn only in the mandala dress
     const c = new THREE.Color();
     colours.forEach((k, i) => im.setColorAt(i, c.setHex(MC[k])));
-    im.userData.ic = im.instanceColor; im.instanceColor = null;
+    im.userData.ic = im.instanceColor; im.userData.icKeys = colours; im.instanceColor = null;
   }
   return dress(im, set, parent);
 }
-dress(new THREE.Mesh(merge(stepsBy[0], 2)), mats('stone', 0, 'tan'), encasement);
-dress(new THREE.Mesh(merge(stepsBy[1], 2)), mats('stone', 1, 'tan'));
-dress(new THREE.Mesh(merge(stepsBy[2], 2)), mats('stone', 2, 'tan'));
+dress(new THREE.Mesh(merge(stepsBy[0], 2)), mats('stone', 0, 'trim'), encasement);
+dress(new THREE.Mesh(merge(stepsBy[1], 2)), mats('stone', 1, 'trim'));
+dress(new THREE.Mesh(merge(stepsBy[2], 2)), mats('stone', 2, 'trim'));
 dress(new THREE.Mesh(merge(balus, 2.6)), mats('stone', 1, 'vc'));
-dress(new THREE.Mesh(merge(gates, 1.5)), mats('stone', 1, 'tan'));
+dress(new THREE.Mesh(merge(gates, 1.5)), mats('stone', 1, 'trim')).userData.noWalk = true;   // walk under the lintels
 inst(nicheGeo, mats('stone', 1, 'ic'), niches, monument, nicheC);
-inst(lionGeo, mats('stone', 0, 'tan'), lions);
-inst(finialGeo, mats('stone', 1, 'ic'), finials, monument, finialC);
-inst(new THREE.BoxGeometry(1.0, .28, .34).translate(.4, 0, 0), mats('stone', 1, 'tan'), spouts);
+inst(lionGeo, mats('stone', 0, 'trim'), lions);
+inst(finialGeo, mats('stone', 1, 'ic'), finials, monument, finialC).userData.noWalk = true;
+inst(new THREE.BoxGeometry(1.0, .28, .34).translate(.4, 0, 0), mats('stone', 1, 'trim'), spouts);
 inst(stupaSolid, mats('stone', 2), stupaMat.solid);
 inst(BELL, mats('bellD', 2), stupaMat.D);
 inst(BELL, mats('bellS', 2), stupaMat.S);
 let buddhaCount = 0;
 for (const k in buddhaPlaced) for (const r of [1, 2]){
   const list = buddhaPlaced[k][r];
-  if (list.length){ inst(BUDDHA[k], mats('stone', r, 'gold'), list); buddhaCount += list.length; }
+  if (list.length){ inst(BUDDHA[k], mats('stone', r, 'gold'), list).userData.noWalk = true; buddhaCount += list.length; }
 }
 
 // The plaza and the gallery floor around it.
-const plaza = dress(new THREE.Mesh(new THREE.PlaneGeometry(170, 170).rotateX(-Math.PI/2)), mats('plaza', 0, 'navy'), scene, false);
+const plaza = dress(new THREE.Mesh(new THREE.PlaneGeometry(170, 170).rotateX(-Math.PI/2)), mats('plaza', 0, 'ground'), scene, false);
 plaza.position.y = -.02;
 { const uv = plaza.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i)*170/6, uv.getY(i)*170/6); }
 const floorPlane = new THREE.Mesh(new THREE.CircleGeometry(900, 64).rotateX(-Math.PI/2),
@@ -898,7 +912,7 @@ const rows = [
   })()],
   ['Height to the spire stump / to the chattra', `${(SUMMIT + domeTop + 2.6).toFixed(1)} m / ${(SUMMIT + domeTop + 9.15).toFixed(1)} m`],
 ];
-document.getElementById('counts').innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+// Not shown on the page; kept for checking the model against the literature (window.__boro.counts).
 
 /* ---------------------------------------------------------------------------
    Cameras and a small orbit control (no library)
@@ -933,12 +947,19 @@ function nearestAngle(from, to){ let d = (to - from) % (Math.PI*2); if (d > Math
 const ptrs = new Map(); let last = null, pinch = null, userMoved = false;
 const el = renderer.domElement;
 el.addEventListener('contextmenu', e => e.preventDefault());
-el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x:e.clientX, y:e.clientY, b:e.button, shift:e.shiftKey }); last = null; pinch = null; userMoved = true; });
+el.addEventListener('pointerdown', e => {
+  if (walk.on && matchMedia('(pointer:fine)').matches && !document.pointerLockElement){ el.requestPointerLock(); return; }
+  el.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x:e.clientX, y:e.clientY, b:e.button, shift:e.shiftKey }); last = null; pinch = null; userMoved = true; });
 el.addEventListener('pointerup', e => { ptrs.delete(e.pointerId); last = null; pinch = null; });
 el.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); last = null; pinch = null; });
 el.addEventListener('pointermove', e => {
   if (!ptrs.has(e.pointerId)) return;
-  const p = ptrs.get(e.pointerId); p.x = e.clientX; p.y = e.clientY;
+  const p = ptrs.get(e.pointerId);
+  if (walk.on){                              // touch: drag to look
+    if (!document.pointerLockElement) look(e.clientX - p.x, e.clientY - p.y, .004);
+    p.x = e.clientX; p.y = e.clientY; return;
+  }
+  p.x = e.clientX; p.y = e.clientY;
   if (ptrs.size === 1){
     if (last){
       const dx = e.clientX - last.x, dy = e.clientY - last.y;
@@ -953,7 +974,7 @@ el.addEventListener('pointermove', e => {
     pinch = { d, mx, my };
   }
 });
-el.addEventListener('wheel', e => { e.preventDefault(); userMoved = true; zoomBy(Math.exp(e.deltaY * .0012)); }, { passive:false });
+el.addEventListener('wheel', e => { e.preventDefault(); if (walk.on) return; userMoved = true; zoomBy(Math.exp(e.deltaY * .0012)); }, { passive:false });
 function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
 function zoomBy(f){
   if (plan) goal.zoom = clamp(goal.zoom / f, .5, 12);
@@ -978,11 +999,12 @@ function resize(){
   persp.aspect = w / h;
   persp.fov = w / h < .8 ? 64 : 38;
   persp.updateProjectionMatrix();
+  walkCam.aspect = w / h; walkCam.fov = w / h < .8 ? 80 : 68; walkCam.updateProjectionMatrix();
   const half = 74, asp = w / h;
   if (asp >= 1){ ortho.top = half; ortho.bottom = -half; ortho.left = -half*asp; ortho.right = half*asp; }
   else { ortho.left = -half; ortho.right = half; ortho.top = half/asp; ortho.bottom = -half/asp; }
   // On wide screens, shift the picture so the monument sits in the space beside the panel.
-  const open = w >= 900 && !document.getElementById('panel').classList.contains('folded');
+  const open = w >= 900 && !walk.on && !document.getElementById('panel').classList.contains('folded');
   const shift = open ? -(document.getElementById('panel').offsetWidth + 14) / 2 : 0;
   for (const c of [persp, ortho]){
     if (shift) c.setViewOffset(w, h, shift, 0, w, h); else c.clearViewOffset();
@@ -992,6 +1014,122 @@ function resize(){
 addEventListener('resize', resize);
 
 /* ---------------------------------------------------------------------------
+   Walking through, in the first person. The stone decides where you can go:
+   a probe straight down finds the floor; anything higher than a stair step is a wall.
+--------------------------------------------------------------------------- */
+const walkCam = new THREE.PerspectiveCamera(68, 1, .05, 2500);
+walkCam.rotation.order = 'YXZ';
+const walk = { on:false, x:0, z:0, feet:0, vy:0, vx:0, vz:0, yaw:0, pitch:0, keys:{}, tf:0, tb:0, wasFs:false };
+const EYE = 1.6, STEP = .62, RADIUS = .32, PACE = 1.4, BRISK = 4.0;
+let walkables = [];
+const rc = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
+function collectWalkables(){
+  walkables = [];
+  monument.traverseVisible(o => { if (o.isMesh && !o.userData.noWalk) walkables.push(o); });
+  walkables.push(plaza, floorPlane);
+}
+function groundAt(x, z){
+  rc.set(from.set(x, 90, z), DOWN); rc.far = 200;
+  const h = rc.intersectObjects(walkables, false);
+  return h.length ? h[0].point.y : 0;
+}
+// Floor height at (x, z) for a body of RADIUS, or null if a wall is in the way.
+function standAt(x, z, dx, dz){
+  const g = groundAt(x, z);
+  if (g > walk.feet + STEP) return null;
+  const L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  for (const a of [0, .7, -.7]){
+    const c = Math.cos(a), s = Math.sin(a);
+    if (groundAt(x + (ux*c - uz*s) * RADIUS, z + (ux*s + uz*c) * RADIUS) > walk.feet + STEP) return null;
+  }
+  return g;
+}
+function walkStep(dt){
+  const k = walk.keys;
+  const f = ((k.KeyW || k.ArrowUp || walk.tf) ? 1 : 0) - ((k.KeyS || k.ArrowDown || walk.tb) ? 1 : 0);
+  const s = ((k.KeyD || k.ArrowRight) ? 1 : 0) - ((k.KeyA || k.ArrowLeft) ? 1 : 0);
+  const sp = (k.ShiftLeft || k.ShiftRight) ? BRISK : PACE;
+  const sy = Math.sin(walk.yaw), cy = Math.cos(walk.yaw);
+  let wx = -sy*f + cy*s, wz = -cy*f - sy*s; const L = Math.hypot(wx, wz);
+  if (L){ wx = wx / L * sp; wz = wz / L * sp; }
+  const a = 1 - Math.exp(-dt * 8);
+  walk.vx += (wx - walk.vx) * a; walk.vz += (wz - walk.vz) * a;
+  // Move in short strides, so a slow frame cannot leap a whole flight of steps.
+  const MX = walk.vx * dt, MZ = walk.vz * dt, n = Math.ceil(Math.max(Math.abs(MX), Math.abs(MZ)) / .08);
+  for (let i = 0; i < n; i++){
+    const mx = MX / n, mz = MZ / n;
+    // Try the full stride, then slide along whichever axis is free.
+    for (const [ax, az] of [[mx, mz], [mx, 0], [0, mz]]){
+      if (!ax && !az) continue;
+      const g = standAt(walk.x + ax, walk.z + az, ax, az);
+      if (g !== null){ walk.x += ax; walk.z += az; if (g > walk.feet){ walk.feet = g; walk.vy = 0; } break; }
+    }
+  }
+  const g = groundAt(walk.x, walk.z);
+  if (g > walk.feet){ walk.feet = g; walk.vy = 0; }
+  else if (g < walk.feet){ walk.vy -= 9.8 * dt; walk.feet = Math.max(g, walk.feet + walk.vy * dt); if (walk.feet === g) walk.vy = 0; }
+  // The eye follows the feet softly, so stairs read as steps, not jolts.
+  walk.eye = walk.eye === undefined ? walk.feet : walk.eye + (walk.feet - walk.eye) * Math.min(1, dt * 10);
+  walkCam.position.set(walk.x, walk.eye + EYE, walk.z);
+  walkCam.rotation.set(walk.pitch, walk.yaw, 0);
+}
+function look(dx, dy, k = .0022){
+  walk.yaw -= dx * k;
+  walk.pitch = clamp(walk.pitch - dy * k, -1.45, 1.45);
+}
+function enterWalk(){
+  walk.on = true; spin = false; $('spin').checked = false;
+  collectWalkables();
+  // Begin on the plaza before the east stairway, facing west, up the steps.
+  walk.x = SQ[0].a + 16; walk.z = 0; walk.feet = groundAt(walk.x, walk.z);
+  walk.yaw = Math.PI/2; walk.pitch = .1; walk.vx = walk.vz = walk.vy = 0;
+  walk.eye = walk.feet;
+  document.body.classList.add('walking');
+  const fs = document.documentElement.requestFullscreen;
+  if (fs) document.documentElement.requestFullscreen().catch(() => {});
+  if (el.requestPointerLock && matchMedia('(pointer:fine)').matches){
+    try { const r = el.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+  }
+  setWalkMsg(); resize();
+}
+function leaveWalk(){
+  if (!walk.on) return;
+  walk.on = false; walk.keys = {}; walk.tf = walk.tb = 0;
+  document.body.classList.remove('walking', 'locked');
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  resize();
+}
+function setWalkMsg(){
+  const fine = matchMedia('(pointer:fine)').matches;
+  $('walkmsg').textContent = !fine ? 'Drag to look · hold ▲ ▼ to walk'
+    : document.pointerLockElement ? 'W A S D to walk · mouse to look · Shift to hurry · Esc to leave'
+    : 'Click to look around';
+}
+document.addEventListener('pointerlockchange', () => {
+  document.body.classList.toggle('locked', !!document.pointerLockElement);
+  setWalkMsg();
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && walk.wasFs) leaveWalk();
+  walk.wasFs = !!document.fullscreenElement;
+});
+document.addEventListener('mousemove', e => { if (walk.on && document.pointerLockElement === el) look(e.movementX, e.movementY); });
+addEventListener('keydown', e => {
+  if (!walk.on) return;
+  if (e.code === 'Escape' && !document.pointerLockElement){ leaveWalk(); return; }
+  walk.keys[e.code] = true;
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', e => { walk.keys[e.code] = false; });
+addEventListener('blur', () => { walk.keys = {}; });
+for (const [id, key] of [['tFwd', 'tf'], ['tBack', 'tb']]){
+  const b = document.getElementById(id);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); walk[key] = 1; });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { walk[key] = 0; });
+}
+
+/* ---------------------------------------------------------------------------
    Panel wiring
 --------------------------------------------------------------------------- */
 const $ = id => document.getElementById(id);
@@ -999,33 +1137,29 @@ document.querySelectorAll('#views button').forEach(b => b.onclick = () => go(b.d
 document.querySelectorAll('#modes button').forEach(b => b.onclick = () => {
   setMode(b.dataset.m);
   document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x === b));
-  $('legend').classList.toggle('show', b.dataset.m === 'realm');
 });
 $('fold').onclick = () => { $('panel').classList.toggle('folded'); $('fold').textContent = $('panel').classList.contains('folded') ? '+' : '–'; resize(); };
 if (innerWidth < 640){ $('panel').classList.add('folded'); $('fold').textContent = '+'; }
 $('foot').onchange = e => { encasement.visible = !e.target.checked; };
 $('chattra').onchange = e => { chattra.visible = e.target.checked; stub.visible = !e.target.checked; };
 let spin = false; $('spin').onchange = e => { spin = e.target.checked; };
+$('walkBtn').onclick = enterWalk;
+$('walkLeave').onclick = leaveWalk;
 
-function loadOverlay(file){
-  if (!file || !file.type.startsWith('image/')) return;
-  const url = URL.createObjectURL(file);
+// The overlay machinery stays for internal reference work, with no control on the page:
+// window.__boro.overlay(url, { size, rot, opacity }) projects an image; overlay(null) clears it.
+function loadOverlay(url, o = {}){
+  if (!url){ OV.ovOn.value = 0; return; }
   new THREE.TextureLoader().load(url, t => {
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
     if (OV.ovMap.value) OV.ovMap.value.dispose();
-    OV.ovMap.value = t; OV.ovOn.value = $('ovShow').checked ? 1 : 0;
-    $('ovName').textContent = file.name;
-    URL.revokeObjectURL(url);
+    OV.ovMap.value = t; OV.ovOn.value = 1;
+    if (o.size) OV.ovSize.value = o.size;
+    if (o.rot !== undefined) OV.ovRot.value = o.rot;
+    if (o.opacity !== undefined) OV.ovOpacity.value = o.opacity;
   });
 }
-$('ovFile').onchange = e => loadOverlay(e.target.files[0]);
-$('ovShow').onchange = e => { OV.ovOn.value = e.target.checked && OV.ovMap.value ? 1 : 0; };
-$('ovOp').oninput = e => { OV.ovOpacity.value = +e.target.value; $('ovOpV').textContent = Math.round(e.target.value * 100) + '%'; };
-$('ovScale').oninput = e => { OV.ovSize.value = +e.target.value; $('ovScaleV').textContent = (+e.target.value).toFixed(0) + ' m'; };
-$('ovDir').onchange = e => { dir = e.target.value; OV.ovRot.value = DIRS[dir].rot; };
-addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('show'); });
-addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('show'); });
-addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('show'); loadOverlay(e.dataTransfer.files[0]); });
+document.querySelectorAll('#palettes button').forEach(b => b.onclick = () => setPalette(b.dataset.p));
 
 /* ---------------------------------------------------------------------------
    Loop
@@ -1041,7 +1175,8 @@ renderer.setAnimationLoop(() => {
   view.zoom += (goal.zoom - view.zoom) * f;
   view.target.lerp(goal.target, f);
   let cam;
-  if (plan){
+  if (walk.on){ walkStep(dt); cam = walkCam; }
+  else if (plan){
     cam = ortho;
     ortho.up.set(...DIRS[dir].up);
     ortho.position.set(view.target.x, 200, view.target.z);
@@ -1056,7 +1191,7 @@ renderer.setAnimationLoop(() => {
   }
   renderer.render(scene, cam);
 });
-window.__boro = { go, setMode, OV, counts: rows };
+window.__boro = { go, setMode, setPalette, OV, overlay: loadOverlay, counts: rows, walk, enterWalk, leaveWalk, _g: groundAt };
 </script>
 </body>
 </html>
