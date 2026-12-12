@@ -692,8 +692,8 @@ const balus = [], gates = [];
 const finials = [], niches = [], spouts = [], finialC = [], nicheC = [];
 let cornerCheck = [];
 
-function stairFlight(list, q, xOuter, inward, yFrom, yTo, sw){
-  const rise = yTo - yFrom, n = Math.max(3, Math.round(rise / .26)), run = rise * (inward ? 1 : 1.1), d = run / n;
+function stairFlight(list, q, xOuter, inward, yFrom, yTo, sw, maxRun = Infinity){
+  const rise = yTo - yFrom, n = Math.max(3, Math.round(rise / .26)), run = Math.min(rise * (inward ? 1 : 1.1), maxRun), d = run / n;
   for (let i = 0; i < n; i++){
     const h = (i + 1) * rise / n;
     const x = inward ? xOuter - (i + .5) * d : xOuter + run - (i + .5) * d;
@@ -836,7 +836,10 @@ const stupaMat = { solid:[], D:[], S:[] };
 CIRC.forEach((C, k) => {
   const ringMk = ['ring1', 'ring2', 'ring3'][k];
   dress(new THREE.Mesh(block(superellipse(C.a, C.n), C.y0, C.y1), [null, null]), [mats('floor', 2, ringMk), mats('plain', 2, ringMk)]);
-  for (let q = 0; q < 4; q++) stairFlight(stepsBy[2], q, C.a, false, C.y0, C.y1, 1.0);
+  // The first flight lands where the top platform's stairway comes up, so it must
+  // not run out over that stairway's slot.
+  const top = SQ[SQ.length - 1], room = k ? Infinity : top.a - (top.y1 - top.floor) - C.a;
+  for (let q = 0; q < 4; q++) stairFlight(stepsBy[2], q, C.a, false, C.y0, C.y1, 1.0, room);
   // Stupas spaced by arc length along the ring, a clear passage left on each axis.
   const quarter = []; const M = 400;
   for (let i = 0; i <= M; i++){
