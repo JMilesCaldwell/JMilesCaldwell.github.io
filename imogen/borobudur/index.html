@@ -573,33 +573,54 @@ function lathe(profile, seg = 32){ return new THREE.LatheGeometry(profile.map(([
 const finialProfile = [[0,0],[.32,0],[.32,.1],[.26,.14],[.3,.3],[.26,.45],[.14,.53],[.1,.6],[.06,.95],[0,1]];
 const finialGeo = merge([{ g: lathe(finialProfile, 12), m: new THREE.Matrix4() }], 1);
 
-// Buddha, seated, about one metre tall, facing +x; his right hand is on +z.
+// Buddha, seated in lotus position, about one metre tall, facing +x; his right hand is on +z.
+// Hand positions per mudra; the arms bend at an elbow held close to the body.
 const MUDRA = {
-  bhumisparsa:  { r:[.36,.2,.22],  l:[.2,.32,-.05] },
-  varada:       { r:[.38,.28,.2],  l:[.2,.32,-.05] },
-  dhyana:       { r:[.2,.32,.06],  l:[.2,.32,-.06] },
-  abhaya:       { r:[.24,.62,.2],  l:[.2,.32,-.05] },
-  vitarka:      { r:[.22,.56,.14], l:[.2,.32,-.05] },
-  dharmacakra:  { r:[.22,.55,.05], l:[.22,.53,-.05] },
+  bhumisparsa:  { r:[.34,.2,.24],  l:[.17,.31,-.05] },
+  varada:       { r:[.36,.27,.22], l:[.17,.31,-.05] },
+  dhyana:       { r:[.17,.32,.05], l:[.17,.31,-.05] },
+  abhaya:       { r:[.2,.6,.21],   l:[.17,.31,-.05] },
+  vitarka:      { r:[.19,.55,.15], l:[.17,.31,-.05] },
+  dharmacakra:  { r:[.19,.52,.04], l:[.18,.5,-.05] },
 };
+// Torso turned on a lathe (radius, height), then made broader than deep:
+// hips in the lap, a drawn-in waist, a full chest, sloping shoulders.
+const TORSO = [[0,.24],[.14,.25],[.142,.29],[.112,.37],[.122,.43],[.152,.5],[.163,.55],[.155,.59],[.125,.622],[.08,.645],[.058,.655],[0,.66]];
 function buddhaGeo(mudra){
-  const parts = [], sph = new THREE.SphereGeometry(1, 14, 10);
+  const parts = [], sph = new THREE.SphereGeometry(1, 12, 8), bead = new THREE.SphereGeometry(1, 8, 6);
   const put = (g, p, s = [1,1,1], q) => parts.push({ g, m: new THREE.Matrix4().compose(new THREE.Vector3(...p), q || new THREE.Quaternion(), new THREE.Vector3(...s)) });
-  const limb = (a, b, r) => {
+  const limb = (a, b, r0, r1 = r0, open = false) => {   // tapered from r0 at a to r1 at b
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), L = d.length();
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize());
-    put(new THREE.CylinderGeometry(r, r, 1, 8), A.clone().add(B).multiplyScalar(.5).toArray(), [1, L, 1], q);
+    put(new THREE.CylinderGeometry(r1, r0, 1, 10, 1, !!open), A.clone().add(B).multiplyScalar(.5).toArray(), [1, L, 1], q);
   };
-  put(new THREE.CylinderGeometry(.42, .46, .12, 18), [0, .06, 0]);       // lotus seat
-  put(sph, [.04, .22, 0], [.27, .12, .44]);                             // crossed legs
-  put(new THREE.CylinderGeometry(.16, .22, .44, 14), [0, .48, 0], [.8, 1, 1]); // body
-  put(sph, [0, .66, 0], [.13, .09, .24]);                               // shoulders
-  put(sph, [0, .84, 0], [.11, .13, .11]);                               // head
-  put(sph, [0, .96, 0], [.055, .05, .055]);                             // ushnisha
+  // Lotus seat with a rounded rim.
+  put(lathe([[0,0],[.44,0],[.46,.04],[.45,.08],[.41,.12],[0,.12]], 20), [0, 0, 0]);
+  // Crossed legs: thighs out to the knees, shins crossing in front, soles turned up.
+  put(sph, [.02, .19, 0], [.17, .075, .3]);                            // lap
+  for (const s of [1, -1]){
+    const up = s > 0 ? .035 : 0;                                        // the right leg lies on top
+    limb([-.02, .2, .1*s], [.13, .185, .34*s], .085, .07, true);       // thigh
+    put(bead, [.13, .185, .34*s], [.07, .065, .07]);                   // knee
+    limb([.13, .19 + up, .34*s], [.17, .2 + up, -.06*s], .058, .04);   // shin, folded in front
+    put(bead, [.17, .2 + up, -.06*s], [.04, .035, .04]);               // ankle
+    put(bead, [.1, .245 + up, -.13*s], [.08, .024, .04]);              // sole, upturned on the thigh
+  }
+  // Torso, neck and head.
+  put(lathe(TORSO, 18), [0, 0, 0], [.8, 1, 1.25]);
+  for (const s of [1, -1]) put(bead, [-.005, .585, .178*s], [.058, .055, .062]);   // shoulders, rounded into the arm
+  put(bead, [.004, .675, 0], [.052, .06, .05]);                       // neck
+  put(sph, [.012, .79, 0], [.085, .108, .08]);                          // head, a little longer than wide
+  put(sph, [.028, .755, 0], [.066, .056, .066]);                       // jaw and cheeks
+  put(bead, [.004, .89, 0], [.048, .042, .048]);                         // ushnisha
+  for (const s of [1, -1]) put(bead, [-.004, .765, .079*s], [.016, .052, .012]);   // long earlobes, flat to the head
+  // Arms: shoulder to elbow close by the flank, elbow to the hand of the mudra.
   const H = MUDRA[mudra];
-  for (const [side, hand] of [[1, H.r], [-1, H.l]]){
-    const sh = [0, .64, .22*side], el = [.03, .44, .25*side];
-    limb(sh, el, .045); limb(el, hand, .04); put(sph, hand, [.05, .04, .05]);
+  for (const [s, hand] of [[1, H.r], [-1, H.l]]){
+    const sh = [-.005, .585, .192*s], el = [.025, .4, .232*s];
+    limb(sh, el, .05, .04, true); put(bead, el, [.04, .04, .04]);
+    limb(el, hand, .037, .029, true);
+    put(bead, hand, hand[1] > .45 ? [.024, .055, .042] : [.05, .024, .042]);   // hand: raised, or resting flat
   }
   return merge(parts, 1);
 }
