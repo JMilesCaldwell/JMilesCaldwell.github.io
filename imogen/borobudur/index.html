@@ -50,6 +50,7 @@
   .seg.sub { display:none; margin-top:-2px; }
   .seg.sub.show { display:flex; }
   .seg.sub button { font-size:11.5px; padding:3px 9px; }
+  .seg.sub .subl { font-size:11.5px; color:#7a8a8a; align-self:center; margin-right:2px; }
   .walk { font:inherit; font-size:12.5px; width:100%; margin:2px 0 6px; padding:8px 10px; cursor:pointer;
     background:#fff; color:var(--slate); border:1px solid var(--slate); border-radius:3px; letter-spacing:.02em; }
   .walk:hover { background:var(--slate); color:#fff; }
@@ -112,8 +113,16 @@
         <button data-m="plaster">Plaster</button>
         <button data-m="mandala">Mandala</button>
       </div>
+      <div class="seg sub" id="tones">
+        <span class="subl">Buddhas</span>
+        <button data-b="family" class="on">Family</button>
+        <button data-b="stone">Stone</button>
+        <button data-b="white">White</button>
+        <button data-b="gold">Gold</button>
+      </div>
       <label class="chk"><input type="checkbox" id="foot"> Hidden foot</label>
       <label class="chk"><input type="checkbox" id="chattra"> Van Erp's spire</label>
+      <label class="chk"><input type="checkbox" id="water" checked> Water from the spouts</label>
     </section>
   </div>
 </aside>
@@ -173,13 +182,18 @@ const SKY = {
   moonDir: { value: new THREE.Vector3(-90, 74, -55).normalize() },
   bowC: { value: new THREE.Vector3(55, 0, -90).normalize() },   // bow centre on the horizon, square to the sun's bearing
   bowR: { value: THREE.MathUtils.degToRad(72) }, bowW: { value: THREE.MathUtils.degToRad(2.4) },
+  time: { value: 0 },
 };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 64, 32), new THREE.ShaderMaterial({
   uniforms: SKY, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
   vertexShader: `varying vec3 vDir;
     void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `varying vec3 vDir;
-    uniform vec3 horizon, zenith, sunDir, moonDir, bowC; uniform float bowR, bowW;
+    uniform vec3 horizon, zenith, sunDir, moonDir, bowC; uniform float bowR, bowW, time;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+    float fbm(vec2 p){ float v = 0.0, a = .5; for (int i = 0; i < 5; i++){ v += a * noise(p); p = p * 2.03 + 17.1; a *= .5; } return v; }
     vec3 hue(float h){ return clamp(vec3(abs(h*6.0-3.0)-1.0, 2.0-abs(h*6.0-2.0), 2.0-abs(h*6.0-4.0)), 0.0, 1.0); }
     void main(){
       vec3 d = normalize(vDir); float h = d.y;
@@ -199,6 +213,14 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 64, 32), new THREE.Sha
       float k = smoothstep(.99968, .99976, m);
       c = mix(c, vec3(.93, .94, .96) * (.86 + .14 * smoothstep(.99968, .99995, m)), k);
       c += vec3(.8, .85, .95) * pow(max(m, 0.0), 2000.0) * .08;
+      // clouds: a layer of drifting cumulus, thinning towards the horizon
+      if (h > 0.0){
+        vec2 q = d.xz / (h + .12) * .9 + vec2(time * .006, time * .0025);
+        float n = fbm(q * 1.3);
+        float cov = smoothstep(.5, .75, n) * smoothstep(.0, .2, h);
+        float lit = .82 + .18 * smoothstep(.45, .9, fbm(q * 2.6 + 3.0)) + .12 * max(dot(d, sunDir), 0.0);
+        c = mix(c, vec3(.86, .88, .91) * lit + vec3(.08), cov * .9);
+      }
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`,
@@ -421,7 +443,10 @@ function mats(role, realm, mk = 'stone'){
   // Mandala dress: 'stone' keeps the andesite; 'vc' reads vertex colours, 'ic' instance colours.
   if (mk === 'stone') set.mandala = set.stone;
   else if (mk === 'gold') set.mandala = patch(new THREE.MeshStandardMaterial({ ...base, color:MC.gold, metalness:.55, roughness:.38 }));
-  else {
+  else if (role === 'buddha'){                  // a figure in its family's colour, smooth and a little lustrous
+    set.mandala = patch(new THREE.MeshStandardMaterial({ ...base, color:MC[mk], roughness:.45, metalness:.1 }));
+    mandalaMats.push([set.mandala, mk]);
+  } else {
     set.mandala = patch(new THREE.MeshStandardMaterial({ ...base, map:shadeFor(map, .9), bumpMap:map, bumpScale:bump,
       color: (mk === 'vc' || mk === 'ic') ? 0xffffff : MC[mk], vertexColors: mk === 'vc',
       roughness: mk === 'dome' ? .6 : .85 }));
@@ -463,6 +488,7 @@ function setMode(v){
     const s = m.userData.set; m.material = Array.isArray(s) ? s.map(x => x[v]) : s[v];
     if (m.userData.ic) m.instanceColor = v === 'mandala' ? m.userData.ic : null;
   }
+  document.getElementById('tones').classList.toggle('show', v === 'mandala');
 }
 
 /* ---------------------------------------------------------------------------
@@ -624,6 +650,21 @@ const MUDRA = {
 };
 // Torso turned on a lathe (radius, height), then made broader than deep:
 // hips in the lap, a drawn-in waist, a full chest, sloping shoulders.
+// A double lotus cushion: a row of petals turned down, a row turned up, petals as a
+// ripple in the radius (sixteen round the seat).
+const LOTUS_SEAT = (() => {
+  const g = new THREE.LatheGeometry([[0,0],[.4,0],[.45,.012],[.47,.035],[.45,.06],[.4,.07],[.4,.08],[.45,.09],[.47,.11],[.45,.13],[.38,.14],[0,.14]]
+    .map(([r, y]) => new THREE.Vector2(r, y)), 32);
+  const P = g.attributes.position;
+  for (let i = 0; i < P.count; i++){
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), r = Math.hypot(x, z);
+    if (r < .3) continue;
+    const t = Math.atan2(z, x), lower = y < .075, k = 1 + .035 * Math.cos(16 * t + (lower ? Math.PI : 0)) * Math.sin(Math.PI * (lower ? y / .075 : (y - .075) / .065));
+    P.setX(i, x * k); P.setZ(i, z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+})();
 const TORSO = [[0,.24],[.14,.25],[.142,.29],[.112,.37],[.122,.43],[.152,.5],[.163,.55],[.155,.59],[.125,.622],[.08,.645],[.058,.655],[0,.66]];
 function buddhaGeo(mudra){
   const parts = [], sph = new THREE.SphereGeometry(1, 12, 8), bead = new THREE.SphereGeometry(1, 8, 6);
@@ -633,10 +674,9 @@ function buddhaGeo(mudra){
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize());
     put(new THREE.CylinderGeometry(r1, r0, 1, 10, 1, !!open), A.clone().add(B).multiplyScalar(.5).toArray(), [1, L, 1], q);
   };
-  // Lotus seat with a rounded rim.
-  put(lathe([[0,0],[.44,0],[.46,.04],[.45,.08],[.41,.12],[0,.12]], 20), [0, 0, 0]);
+  put(LOTUS_SEAT, [0, 0, 0]);
   // Crossed legs: thighs out to the knees, shins crossing in front, soles turned up.
-  put(sph, [.02, .19, 0], [.17, .075, .3]);                            // lap
+  put(sph, [.03, .2, 0], [.19, .075, .33]);                            // lap, the robe drawn over it
   for (const s of [1, -1]){
     const up = s > 0 ? .035 : 0;                                        // the right leg lies on top
     limb([-.02, .2, .1*s], [.13, .185, .34*s], .085, .07, true);       // thigh
@@ -651,13 +691,20 @@ function buddhaGeo(mudra){
   put(bead, [.004, .675, 0], [.052, .06, .05]);                       // neck
   put(sph, [.012, .79, 0], [.085, .108, .08]);                          // head, a little longer than wide
   put(sph, [.028, .755, 0], [.066, .056, .066]);                       // jaw and cheeks
+  put(sph, [-.006, .815, 0], [.086, .094, .084]);                      // hair, a cap that leaves the brow
+  put(bead, [.094, .78, 0], [.018, .028, .014]);                       // nose
   put(bead, [.004, .89, 0], [.048, .042, .048]);                         // ushnisha
   for (const s of [1, -1]) put(bead, [-.004, .765, .079*s], [.016, .052, .012]);   // long earlobes, flat to the head
+  // The robe: worn over the left shoulder, its edge running across the chest to the
+  // right hip, the right shoulder bare.
+  const hem = [[-.11, .45, -.08], [-.025, .638, -.16], [.07, .603, -.15], [.123, .5, -.05], [.126, .43, .05], [.1, .36, .13]];
+  for (let i = 0; i < hem.length - 1; i++){ limb(hem[i], hem[i+1], .013, .013, true); }
   // Arms: shoulder to elbow close by the flank, elbow to the hand of the mudra.
+  // The left upper arm is a little fuller, under the robe.
   const H = MUDRA[mudra];
   for (const [s, hand] of [[1, H.r], [-1, H.l]]){
     const sh = [-.005, .585, .192*s], el = [.025, .4, .232*s];
-    limb(sh, el, .05, .04, true); put(bead, el, [.04, .04, .04]);
+    limb(sh, el, s < 0 ? .058 : .05, s < 0 ? .048 : .04, true); put(bead, el, [.04, .04, .04]);
     limb(el, hand, .037, .029, true);
     put(bead, hand, hand[1] > .45 ? [.024, .055, .042] : [.05, .024, .042]);   // hand: raised, or resting flat
   }
@@ -926,14 +973,41 @@ dress(new THREE.Mesh(merge(gates, 1.5)), mats('stone', 1, 'trim')).userData.noWa
 inst(nicheGeo, mats('stone', 1, 'ic'), niches, monument, nicheC);
 inst(lionGeo, mats('stone', 0, 'trim'), lions);
 inst(finialGeo, mats('stone', 1, 'ic'), finials, monument, finialC).userData.noWalk = true;
-inst(new THREE.BoxGeometry(1.0, .28, .34).translate(.4, 0, 0), mats('stone', 1, 'trim'), spouts).userData.noWalk = true;   // overhead
+// Spout: a square channel tapering out of the corner, its open jaws at the end.
+const spoutGeo = merge([
+  { g: new THREE.CylinderGeometry(.13, .2, .9, 4, 1).rotateY(Math.PI/4).rotateZ(-Math.PI/2), m: mat4(.35, 0, 0) },
+  { g: UNIT_BOX, m: mat4(.86, .12, 0, 0, .16, .08, .3) },      // upper jaw, curling up
+  { g: UNIT_BOX, m: mat4(.84, -.1, 0, 0, .12, .06, .26) },     // lower jaw
+], 1);
+inst(spoutGeo, mats('stone', 1, 'trim'), spouts).userData.noWalk = true;   // overhead
 inst(stupaSolid, mats('stone', 2), stupaMat.solid);
 inst(BELL, mats('bellD', 2), stupaMat.D);
 inst(BELL, mats('bellS', 2), stupaMat.S);
+// In the mandala dress each Buddha takes the colour of the family he stands for, as
+// the painting places them: east Akṣobhya blue, north Amoghasiddhi green, west Amitābha
+// red, south Ratnasambhava orange; the centre (fifth balustrade, the lattice stupas) Vairocana white.
+const BUDDHA_MK = { bhumisparsa:'sideE', abhaya:'sideN', dhyana:'sideW', varada:'sideS', vitarka:'dome', dharmacakra:'dome' };
 let buddhaCount = 0;
+const buddhaMeshes = [];
+// In the mandala dress the Buddhas can also be shown as stone, white or gilded.
+const TONES = {
+  white: patch(new THREE.MeshStandardMaterial({ color:0xF2EEE8, roughness:.5 })),
+  gold: patch(new THREE.MeshStandardMaterial({ color:0xD9A441, metalness:.55, roughness:.38 })),
+};
+function setTone(t){
+  for (const m of buddhaMeshes){
+    const s = m.userData.set;
+    s.mandala = t === 'family' ? m.userData.family : t === 'stone' ? s.stone : TONES[t];
+    if (MODE.v === 'mandala') m.material = s.mandala;
+  }
+  document.querySelectorAll('#tones button').forEach(x => x.classList.toggle('on', x.dataset.b === t));
+}
 for (const k in buddhaPlaced) for (const r of [1, 2]){
   const list = buddhaPlaced[k][r];
-  if (list.length){ inst(BUDDHA[k], mats('stone', r, 'gold'), list).userData.noWalk = true; buddhaCount += list.length; }
+  if (!list.length) continue;
+  const im = inst(BUDDHA[k], mats('buddha', r, BUDDHA_MK[k]), list);
+  im.userData.noWalk = true; im.userData.family = im.userData.set.mandala;
+  buddhaMeshes.push(im); buddhaCount += list.length;
 }
 
 // The plaza and the gallery floor around it.
@@ -1206,7 +1280,9 @@ document.querySelectorAll('#modes button').forEach(b => b.onclick = () => {
 });
 $('fold').onclick = () => { $('panel').classList.toggle('folded'); $('fold').textContent = $('panel').classList.contains('folded') ? '+' : '–'; resize(); };
 if (innerWidth < 640){ $('panel').classList.add('folded'); $('fold').textContent = '+'; }
-$('foot').onchange = e => { encasement.visible = !e.target.checked; };
+document.querySelectorAll('#tones button').forEach(b => b.onclick = () => setTone(b.dataset.b));
+$('foot').onchange = e => { encasement.visible = !e.target.checked; buildWater(); };
+$('water').onchange = e => { water.visible = e.target.checked; };
 $('chattra').onchange = e => { chattra.visible = e.target.checked; stub.visible = !e.target.checked; };
 let spin = false; $('spin').onchange = e => { spin = e.target.checked; };
 $('walkBtn').onclick = enterWalk;
@@ -1231,6 +1307,89 @@ document.querySelectorAll('#palettes button').forEach(b => b.onclick = () => set
    Loop
 --------------------------------------------------------------------------- */
 resize();
+/* ---------------------------------------------------------------------------
+   Water from the spouts: each spout throws a thin stream that arcs out and falls
+   to whatever is below it, with rings spreading where it lands.
+--------------------------------------------------------------------------- */
+const WATER = { time: { value: 0 } };
+const streamMat = new THREE.ShaderMaterial({
+  uniforms: WATER, transparent: true, depthWrite: false,
+  vertexShader: `attribute float along; varying float vA; varying vec2 vUv; varying vec3 vN, vV;
+    void main(){ vA = along; vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `uniform float time; varying float vA; varying vec2 vUv; varying vec3 vN, vV;
+    void main(){
+      float streak = .5 + .5 * sin(vA * 11.0 - time * 16.0 + vUv.y * 12.566);
+      float rim = 1.0 - abs(dot(vN, vV));                       // denser at the edges, like a falling rope of water
+      float a = (.28 + .3 * streak) * (.55 + .45 * rim) * smoothstep(.0, .25, vA);
+      gl_FragColor = vec4(mix(vec3(.80, .88, .92), vec3(1.0), streak * .6), a);
+      #include <colorspace_fragment>
+    }`,
+});
+const splashMat = new THREE.ShaderMaterial({
+  uniforms: WATER, transparent: true, depthWrite: false,
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform float time; varying vec2 vUv;
+    void main(){
+      float r = length(vUv - .5) * 2.0; if (r > 1.0) discard;
+      float ring = pow(.5 + .5 * sin(r * 22.0 - time * 9.0), 6.0);
+      float a = ring * (1.0 - r) * .55 + smoothstep(.35, .0, r) * .35;
+      gl_FragColor = vec4(vec3(.93, .96, .98), a);
+      #include <colorspace_fragment>
+    }`,
+});
+const water = new THREE.Group(); scene.add(water);
+function buildWater(){
+  for (const c of [...water.children]){ c.geometry.dispose(); water.remove(c); }
+  collectWalkables();
+  const pos = [], nor = [], uv = [], along = [], idx = [], landings = [];
+  const M = new THREE.Matrix4(), mouth = new THREE.Vector3(), dir = new THREE.Vector3();
+  const v0 = 1.5, g = 9.81, R0 = .035, RAD = 6;
+  for (const m of spouts){
+    M.copy(m); mouth.set(.92, .02, 0).applyMatrix4(M); dir.set(1, 0, 0).transformDirection(M).setY(0).normalize();
+    // Follow the arc until it meets the ground below.
+    const pts = []; let land = null;
+    for (let t = 0; t < 3; t += .02){
+      const p = mouth.clone().addScaledVector(dir, v0 * t); p.y -= g * t * t / 2;
+      const gr = groundAt(p.x, p.z);
+      if (p.y <= gr){ p.y = gr; pts.push(p); land = p; break; }
+      pts.push(p);
+    }
+    if (!land) continue;
+    landings.push(land);
+    // A tube along the arc, thickening a little as it falls.
+    const base = pos.length / 3, n = pts.length; let s = 0;
+    const T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < n; i++){
+      if (i) s += pts[i].distanceTo(pts[i-1]);
+      T.subVectors(pts[Math.min(i + 1, n - 1)], pts[Math.max(i - 1, 0)]).normalize();
+      N.crossVectors(T, up).normalize(); if (N.lengthSq() < .5) N.set(1, 0, 0); B.crossVectors(N, T);
+      const r = R0 * (1 + .6 * i / n);
+      for (let j = 0; j <= RAD; j++){
+        const a = j / RAD * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+        const nx = N.x*c + B.x*sn, ny = N.y*c + B.y*sn, nz = N.z*c + B.z*sn;
+        pos.push(pts[i].x + nx*r, pts[i].y + ny*r, pts[i].z + nz*r); nor.push(nx, ny, nz); uv.push(s, j / RAD); along.push(s);
+      }
+      if (i){
+        const a0 = base + (i - 1) * (RAD + 1), a1 = base + i * (RAD + 1);
+        for (let j = 0; j < RAD; j++) idx.push(a0 + j, a1 + j, a0 + j + 1, a0 + j + 1, a1 + j, a1 + j + 1);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
+  geo.setIndex(idx);
+  const streams = new THREE.Mesh(geo, streamMat); streams.renderOrder = 2; water.add(streams);
+  const splash = new THREE.InstancedMesh(new THREE.PlaneGeometry(.9, .9).rotateX(-Math.PI/2), splashMat, landings.length);
+  landings.forEach((p, i) => splash.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y + .02, p.z)));
+  splash.renderOrder = 2; water.add(splash);
+  water.userData.count = landings.length;
+}
+buildWater();
+
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .1), f = 1 - Math.exp(-dt * 7);
@@ -1256,9 +1415,10 @@ renderer.setAnimationLoop(() => {
     persp.lookAt(view.target);
   }
   sky.position.copy(cam.position);
+  WATER.time.value += dt; SKY.time.value += dt;
   renderer.render(scene, cam);
 });
-window.__boro = { go, setMode, setPalette, OV, overlay: loadOverlay, counts: rows, walk, enterWalk, leaveWalk, _g: groundAt };
+window.__boro = { go, setMode, setPalette, OV, overlay: loadOverlay, counts: rows, walk, enterWalk, leaveWalk, _g: groundAt, setTone, water };
 </script>
 </body>
 </html>
