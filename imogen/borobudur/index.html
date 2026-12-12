@@ -112,10 +112,6 @@
         <button data-m="plaster">Plaster</button>
         <button data-m="mandala">Mandala</button>
       </div>
-      <div class="seg sub" id="palettes">
-        <button data-p="painting" class="on">Painting</button>
-        <button data-p="drawing">Drawing</button>
-      </div>
       <label class="chk"><input type="checkbox" id="foot"> Hidden foot</label>
       <label class="chk"><input type="checkbox" id="chattra"> Van Erp's spire</label>
     </section>
@@ -165,6 +161,50 @@ Object.assign(sun.shadow.camera, { left:-90, right:90, top:90, bottom:-90, near:
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
 scene.add(sun);
+
+/* ---------------------------------------------------------------------------
+   The sky: a dome that travels with the camera. The sun sits where the light
+   comes from (east-south-east), the moon across from it (west-north-west), and
+   a rainbow bows over the monument between them, its sun and moon at its feet.
+--------------------------------------------------------------------------- */
+const SKY = {
+  horizon: { value: new THREE.Color(BG) }, zenith: { value: new THREE.Color(0x9FBAD3) },
+  sunDir: { value: sun.position.clone().normalize() },
+  moonDir: { value: new THREE.Vector3(-90, 74, -55).normalize() },
+  bowC: { value: new THREE.Vector3(55, 0, -90).normalize() },   // bow centre on the horizon, square to the sun's bearing
+  bowR: { value: THREE.MathUtils.degToRad(72) }, bowW: { value: THREE.MathUtils.degToRad(2.4) },
+};
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 64, 32), new THREE.ShaderMaterial({
+  uniforms: SKY, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+  vertexShader: `varying vec3 vDir;
+    void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `varying vec3 vDir;
+    uniform vec3 horizon, zenith, sunDir, moonDir, bowC; uniform float bowR, bowW;
+    vec3 hue(float h){ return clamp(vec3(abs(h*6.0-3.0)-1.0, 2.0-abs(h*6.0-2.0), 2.0-abs(h*6.0-4.0)), 0.0, 1.0); }
+    void main(){
+      vec3 d = normalize(vDir); float h = d.y;
+      vec3 c = mix(horizon, zenith, pow(clamp(h, 0.0, 1.0), .55));
+      // rainbow: violet inside, red outside, fading into the haze at the horizon
+      float u = (acos(clamp(dot(d, bowC), -1.0, 1.0)) - bowR) / bowW;
+      if (abs(u) < 1.0){
+        float a = pow(1.0 - u*u, 1.5) * .3 * smoothstep(.0, .12, h);
+        c = mix(c, mix(hue((1.0 - (u + 1.0) * .5) * .8), vec3(1.0), .15), a);
+      }
+      // sun: a warm disc in a soft glow
+      float s = dot(d, sunDir);
+      c += vec3(1.0, .86, .62) * (pow(max(s, 0.0), 900.0) * .6 + pow(max(s, 0.0), 60.0) * .12);
+      c = mix(c, vec3(1.0, .93, .78), smoothstep(.99962, .99972, s));
+      // moon: a pale disc, a little darker towards the rim
+      float m = dot(d, moonDir);
+      float k = smoothstep(.99968, .99976, m);
+      c = mix(c, vec3(.93, .94, .96) * (.86 + .14 * smoothstep(.99968, .99995, m)), k);
+      c += vec3(.8, .85, .95) * pow(max(m, 0.0), 2000.0) * .08;
+      gl_FragColor = vec4(c, 1.0);
+      #include <colorspace_fragment>
+    }`,
+}));
+sky.frustumCulled = false; sky.renderOrder = -1; sky.userData.noWalk = true;
+scene.add(sky);
 
 /* ---------------------------------------------------------------------------
    The overlay: an image projected straight down (world x/z) onto every surface.
@@ -419,7 +459,6 @@ function setPalette(name){
 function setMode(v){
   MODE.v = v;
   document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x.dataset.m === v));
-  document.getElementById('palettes').classList.toggle('show', v === 'mandala');
   for (const m of dressed){
     const s = m.userData.set; m.material = Array.isArray(s) ? s.map(x => x[v]) : s[v];
     if (m.userData.ic) m.instanceColor = v === 'mandala' ? m.userData.ic : null;
@@ -720,7 +759,7 @@ SQ.forEach((L, k) => {
       // Spouts at the convex corners (the outer end of each face; the diagonal corner once).
       const sp = faces.slice(0, -1).map(([x, , y]) => [x, y]);
       if (sgn > 0) sp.push(path[path.length - 1]);
-      for (const [x, y] of sp) spouts.push(Q(q, x + .35, sgn*(y + .35), top - .55, sgn*Math.PI/4));
+      for (const [x, y] of sp) spouts.push(Q(q, x, sgn*y, top - .55, sgn*Math.PI/4));   // set into the corner, projecting diagonally
     }
     // Gateway: jambs, lintel with a kāla head, stepped crown, finial.
     const gx = a - BT/2, j = SW + .4;
@@ -1213,6 +1252,7 @@ renderer.setAnimationLoop(() => {
     if (persp.position.y < .8) persp.position.y = .8;
     persp.lookAt(view.target);
   }
+  sky.position.copy(cam.position);
   renderer.render(scene, cam);
 });
 window.__boro = { go, setMode, setPalette, OV, overlay: loadOverlay, counts: rows, walk, enterWalk, leaveWalk, _g: groundAt };
