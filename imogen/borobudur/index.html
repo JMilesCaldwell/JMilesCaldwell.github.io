@@ -103,6 +103,11 @@
         <button data-v="terrace">Terraces</button>
       </div>
       <button id="walkBtn" class="walk">Walk through</button>
+      <div class="seg sub show" id="skies">
+        <span class="subl">Sky</span>
+        <button data-s="day" class="on">Day</button>
+        <button data-s="dusk">Dusk</button>
+      </div>
       <label class="chk"><input type="checkbox" id="spin"> Turntable</label>
     </section>
 
@@ -161,7 +166,8 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(BG);
 scene.fog = new THREE.Fog(BG, 320, 760);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8f887c, 1.25));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8f887c, 1.25);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1df, 2.4);
 sun.position.set(90, 120, 55);            // a morning sun, from the east and a little south
 sun.castShadow = true;
@@ -183,13 +189,16 @@ const SKY = {
   bowC: { value: new THREE.Vector3(55, 0, -90).normalize() },   // bow centre on the horizon, square to the sun's bearing
   bowR: { value: THREE.MathUtils.degToRad(72) }, bowW: { value: THREE.MathUtils.degToRad(2.4) },
   time: { value: 0 },
+  sunCol: { value: new THREE.Vector3(1, .86, .62) }, sunDisc: { value: new THREE.Vector3(1, .93, .78) },
+  cloudLit: { value: new THREE.Vector3(.94, .96, .99) }, cloudShade: { value: new THREE.Vector3(.78, .8, .84) },
+  bowTint: { value: new THREE.Vector3(1, 1, 1) },
 };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 64, 32), new THREE.ShaderMaterial({
   uniforms: SKY, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
   vertexShader: `varying vec3 vDir;
     void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `varying vec3 vDir;
-    uniform vec3 horizon, zenith, sunDir, moonDir, bowC; uniform float bowR, bowW, time;
+    uniform vec3 horizon, zenith, sunDir, moonDir, bowC, sunCol, sunDisc, cloudLit, cloudShade, bowTint; uniform float bowR, bowW, time;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
       return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -202,12 +211,12 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 64, 32), new THREE.Sha
       float u = (acos(clamp(dot(d, bowC), -1.0, 1.0)) - bowR) / bowW;
       if (abs(u) < 1.0){
         float a = pow(1.0 - u*u, 1.5) * .3 * smoothstep(.0, .12, h);
-        c = mix(c, mix(hue((1.0 - (u + 1.0) * .5) * .8), vec3(1.0), .15), a);
+        c = mix(c, mix(hue((1.0 - (u + 1.0) * .5) * .8), vec3(1.0), .15) * bowTint, a);
       }
       // sun: a warm disc in a soft glow
       float s = dot(d, sunDir);
-      c += vec3(1.0, .86, .62) * (pow(max(s, 0.0), 900.0) * .6 + pow(max(s, 0.0), 60.0) * .12);
-      c = mix(c, vec3(1.0, .93, .78), smoothstep(.99962, .99972, s));
+      c += sunCol * (pow(max(s, 0.0), 900.0) * .6 + pow(max(s, 0.0), 60.0) * .12 + pow(max(s, 0.0), 6.0) * .1 * (1.0 - h));
+      c = mix(c, sunDisc, smoothstep(.99962, .99972, s));
       // moon: a pale disc, a little darker towards the rim
       float m = dot(d, moonDir);
       float k = smoothstep(.99968, .99976, m);
@@ -218,8 +227,8 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 64, 32), new THREE.Sha
         vec2 q = d.xz / (h + .12) * .9 + vec2(time * .006, time * .0025);
         float n = fbm(q * 1.3);
         float cov = smoothstep(.5, .75, n) * smoothstep(.0, .2, h);
-        float lit = .82 + .18 * smoothstep(.45, .9, fbm(q * 2.6 + 3.0)) + .12 * max(dot(d, sunDir), 0.0);
-        c = mix(c, vec3(.86, .88, .91) * lit + vec3(.08), cov * .9);
+        float lit = clamp(.35 + .45 * smoothstep(.45, .9, fbm(q * 2.6 + 3.0)) + .35 * pow(max(dot(d, sunDir), 0.0), 2.0), 0.0, 1.0);
+        c = mix(c, mix(cloudShade, cloudLit, lit), cov * .9);
       }
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
@@ -227,6 +236,31 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 64, 32), new THREE.Sha
 }));
 sky.frustumCulled = false; sky.renderOrder = -1; sky.userData.noWalk = true;
 scene.add(sky);
+
+// Two skies: a clear day with a morning sun, and dusk with the sun low in the
+// west-north-west and the moon risen opposite. The rainbow keeps square to the sun.
+const SKIES = {
+  day:  { horizon:BG, zenith:0x9FBAD3, sun:[90, 120, 55], moon:[-90, 74, -55], sunLight:[0xfff1df, 2.4],
+          hemi:[0xffffff, 0x8f887c, 1.25], sunCol:[1, .86, .62], sunDisc:[1, .93, .78],
+          cloudLit:[.94, .96, .99], cloudShade:[.78, .8, .84], bow:[1, 1, 1], exposure:1.0 },
+  dusk: { horizon:0xEFC3A2, zenith:0x46557F, sun:[-150, 40, -92], moon:[90, 52, 55], sunLight:[0xffa565, 2.6],
+          hemi:[0xd8c8e0, 0x6e5e54, 1.45], sunCol:[1, .62, .32], sunDisc:[1, .82, .6],
+          cloudLit:[1, .74, .58], cloudShade:[.47, .44, .58], bow:[1, .82, .72], exposure:1.05 },
+};
+function setSky(name){
+  const k = SKIES[name]; if (!k) return;
+  SKY.horizon.value.set(k.horizon); SKY.zenith.value.set(k.zenith);
+  scene.background.set(k.horizon); scene.fog.color.set(k.horizon);
+  sun.position.set(...k.sun); sun.color.set(k.sunLight[0]); sun.intensity = k.sunLight[1];
+  SKY.sunDir.value.copy(sun.position).normalize();
+  SKY.moonDir.value.set(...k.moon).normalize();
+  SKY.bowC.value.set(k.sun[2], 0, -k.sun[0]).normalize();
+  hemi.color.set(k.hemi[0]); hemi.groundColor.set(k.hemi[1]); hemi.intensity = k.hemi[2];
+  for (const u of ['sunCol', 'sunDisc', 'cloudLit', 'cloudShade']) SKY[u].value.set(...k[u]);
+  SKY.bowTint.value.set(...k.bow);
+  renderer.toneMappingExposure = k.exposure;
+  document.querySelectorAll('#skies button').forEach(x => x.classList.toggle('on', x.dataset.s === name));
+}
 
 /* ---------------------------------------------------------------------------
    The overlay: an image projected straight down (world x/z) onto every surface.
@@ -778,7 +812,10 @@ SQ.forEach((L, k) => {
         // Pieces stay flush with the outer faces and overlap only inwards, so no stone
         // hangs out over the gallery below (the walker would take it for a wall).
         if (Math.abs(x0 - x1) < 1e-6){         // parallel to the side: inward is -x
-          const len = Math.abs(y1 - y0), cy = (y0 + y1)/2;
+          // At the diagonal corner the two sides' pieces would share a BT x BT square and
+          // flicker in two colours; the mirrored half stops short and the other fills it.
+          const cut = sgn < 0 && i === path.length - 2 ? BT : 0;
+          const len = Math.abs(y1 - y0) - cut, cy = (y0 + y1 - cut)/2;
           balus.push({ g:UNIT_BOX, m: Q(q, x0 - BT/2, sgn*cy, top + BH/2, 0, BT, BH, len), c: band(2*k, q) });
         } else {                               // a step, from the outer face x0 back to x1: inward is towards the axis
           const len = x0 - x1 + BT, cx = (x0 + x1 - BT)/2;
@@ -800,7 +837,9 @@ SQ.forEach((L, k) => {
           buddhaPlaced[mud][1].push(Q(q, cx + .05, sgn*y, top + BH + .09, 0, .95, .95, .95));
           if (i < n - 1){ finials.push(Q(q, cx, sgn*(y + step/2), top + BH, 0)); finialC.push(band(2*k, q)); }
         }
-        finials.push(Q(q, cx, sgn*(yb - .3), top + BH, 0, 1.15, 1.15, 1.15)); finialC.push(band(2*k, q));
+        // One finial at the end of a face; on the diagonal one, shared by both sides, set on the corner itself.
+        if (fi < faces.length - 1){ finials.push(Q(q, cx, sgn*(yb - .3), top + BH, 0, 1.15, 1.15, 1.15)); finialC.push(band(2*k, q)); }
+        else if (sgn > 0){ finials.push(Q(q, cx, yb - BT/2, top + BH, 0, 1.15, 1.15, 1.15)); finialC.push(band(2*k, q)); }
       });
       // Water spouts at the convex corners, just under the gallery floor: five per quarter.
       // Spouts at the convex corners (the outer end of each face; the diagonal corner once).
@@ -1281,6 +1320,7 @@ document.querySelectorAll('#modes button').forEach(b => b.onclick = () => {
 $('fold').onclick = () => { $('panel').classList.toggle('folded'); $('fold').textContent = $('panel').classList.contains('folded') ? '+' : '–'; resize(); };
 if (innerWidth < 640){ $('panel').classList.add('folded'); $('fold').textContent = '+'; }
 document.querySelectorAll('#tones button').forEach(b => b.onclick = () => setTone(b.dataset.b));
+document.querySelectorAll('#skies button').forEach(b => b.onclick = () => setSky(b.dataset.s));
 $('foot').onchange = e => { encasement.visible = !e.target.checked; buildWater(); };
 $('water').onchange = e => { water.visible = e.target.checked; };
 $('chattra').onchange = e => { chattra.visible = e.target.checked; stub.visible = !e.target.checked; };
@@ -1418,7 +1458,7 @@ renderer.setAnimationLoop(() => {
   WATER.time.value += dt; SKY.time.value += dt;
   renderer.render(scene, cam);
 });
-window.__boro = { go, setMode, setPalette, OV, overlay: loadOverlay, counts: rows, walk, enterWalk, leaveWalk, _g: groundAt, setTone, water };
+window.__boro = { go, setMode, setPalette, OV, overlay: loadOverlay, counts: rows, walk, enterWalk, leaveWalk, _g: groundAt, setTone, setSky, water };
 </script>
 </body>
 </html>
