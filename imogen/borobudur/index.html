@@ -105,18 +105,20 @@
       <button id="walkBtn" class="walk">Walk through</button>
       <div class="seg sub show" id="skies">
         <span class="subl">Sky</span>
-        <button data-s="day" class="on">Day</button>
-        <button data-s="dusk">Dusk</button>
+        <button data-s="day">Day</button>
+        <button data-s="dusk" class="on">Dusk</button>
       </div>
+      <label class="chk"><input type="checkbox" id="skyline" checked> Skyline</label>
+      <label class="chk"><input type="checkbox" id="land"> Green land</label>
       <label class="chk"><input type="checkbox" id="spin"> Turntable</label>
     </section>
 
     <section>
       <h2>Surface</h2>
       <div class="seg" id="modes">
-        <button data-m="stone" class="on">Andesite</button>
+        <button data-m="stone">Andesite</button>
         <button data-m="plaster">Plaster</button>
-        <button data-m="mandala">Mandala</button>
+        <button data-m="mandala" class="on">Mandala</button>
       </div>
       <div class="seg sub" id="tones">
         <span class="subl">Buddhas</span>
@@ -127,7 +129,7 @@
       </div>
       <label class="chk"><input type="checkbox" id="foot"> Hidden foot</label>
       <label class="chk"><input type="checkbox" id="chattra"> Van Erp's spire</label>
-      <label class="chk"><input type="checkbox" id="water" checked> Water from the spouts</label>
+      <label class="chk"><input type="checkbox" id="water"> Water from the spouts</label>
     </section>
   </div>
 </aside>
@@ -192,17 +194,30 @@ const SKY = {
   sunCol: { value: new THREE.Vector3(1, .86, .62) }, sunDisc: { value: new THREE.Vector3(1, .93, .78) },
   cloudLit: { value: new THREE.Vector3(.94, .96, .99) }, cloudShade: { value: new THREE.Vector3(.78, .8, .84) },
   bowTint: { value: new THREE.Vector3(1, 1, 1) },
+  skyline: { value: 1 }, hill: { value: new THREE.Color(0x5d6f72) },
 };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 64, 32), new THREE.ShaderMaterial({
   uniforms: SKY, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
   vertexShader: `varying vec3 vDir;
     void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `varying vec3 vDir;
-    uniform vec3 horizon, zenith, sunDir, moonDir, bowC, sunCol, sunDisc, cloudLit, cloudShade, bowTint; uniform float bowR, bowW, time;
+    uniform vec3 horizon, zenith, sunDir, moonDir, bowC, sunCol, sunDisc, cloudLit, cloudShade, bowTint, hill; uniform float bowR, bowW, time, skyline;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
       return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
     float fbm(vec2 p){ float v = 0.0, a = .5; for (int i = 0; i < 5; i++){ v += a * noise(p); p = p * 2.03 + 17.1; a *= .5; } return v; }
+    // The skyline as seen from the temple: each mountain at its true bearing (clockwise
+    // from north, in degrees) and the angle its summit rises above the plain.
+    float peak(float az, float c, float e, float w){
+      float x = abs(az - radians(c)); x = min(x, 6.2831853 - x);
+      float t = clamp(1.0 - x / radians(w), 0.0, 1.0);
+      return radians(e) * t * t * (1.0 + .06 * (noise(vec2(az * 60.0, c)) - .5) * (1.0 - t));
+    }
+    vec3 layer(vec3 c, float el, float H, float haze){
+      float base = 1.0 - smoothstep(-.002, .012, el);          // mist lies in the plain
+      vec3 col = mix(hill, horizon, clamp(haze + (1.0 - haze) * base, 0.0, 1.0));
+      return mix(c, col, smoothstep(H + .0008, H - .0008, el));
+    }
     vec3 hue(float h){ return clamp(vec3(abs(h*6.0-3.0)-1.0, 2.0-abs(h*6.0-2.0), 2.0-abs(h*6.0-4.0)), 0.0, 1.0); }
     void main(){
       vec3 d = normalize(vDir); float h = d.y;
@@ -230,6 +245,25 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 64, 32), new THREE.Sha
         float lit = clamp(.35 + .45 * smoothstep(.45, .9, fbm(q * 2.6 + 3.0)) + .35 * pow(max(dot(d, sunDir), 0.0), 2.0), 0.0, 1.0);
         c = mix(c, mix(cloudShade, cloudLit, lit), cov * .9);
       }
+      if (skyline > .5){
+        float az = mod(atan(d.x, -d.z), 6.2831853), el = asin(clamp(h, -1.0, 1.0));
+        // farthest first: Ungaran (50 km), Sindoro (41 km), Telomoyo (34 km)
+        c = layer(c, el, max(peak(az, 18.0, 2.2, 13.0), peak(az, 326.0, 4.0, 15.0)), .64);
+        c = layer(c, el, peak(az, 40.0, 2.7, 10.0), .56);
+        // Merbabu (31 km) and Sumbing (29 km)
+        c = layer(c, el, max(peak(az, 57.0, 5.3, 22.0), peak(az, 329.0, 6.2, 26.0)), .46);
+        // Merapi (27 km), with a wisp from the crater
+        float mp = peak(az, 74.0, 5.5, 24.0);
+        c = layer(c, el, mp, .4);
+        float dz = abs(az - radians(74.0)) * 57.3;
+        c = mix(c, horizon * 1.04, .35 * smoothstep(6.0, .0, dz - (el - .096) * 40.0) * smoothstep(.096, .1, el) * smoothstep(.16, .1, el));
+        // the Menoreh hills to the south and west, near and darker
+        float mw = smoothstep(radians(148.0), radians(178.0), az) * smoothstep(radians(296.0), radians(262.0), az);
+        float mh = radians(2.0 + 1.6 * noise(vec2(az * 7.0, 1.3)) + .7 * noise(vec2(az * 23.0, 4.1)) + .2 * noise(vec2(az * 90.0, 7.7)));
+        c = layer(c, el, mh * mw, .2);
+        // palms and villages on the plain, all round
+        c = layer(c, el, radians(.28 + .22 * noise(vec2(az * 140.0, 2.0)) + .12 * noise(vec2(az * 600.0, 5.0))), .12);
+      }
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`,
@@ -243,11 +277,12 @@ scene.add(sky);
 const SKIES = {
   day:  { horizon:BG, zenith:0x9FBAD3, sun:[90, 120, 55], sunLight:[0xfff1df, 2.4],
           hemi:[0xffffff, 0x8f887c, 1.25], sunCol:[1, .86, .62], sunDisc:[1, .93, .78],
-          cloudLit:[.94, .96, .99], cloudShade:[.78, .8, .84], bow:[1, 1, 1], exposure:1.0 },
+          cloudLit:[.94, .96, .99], cloudShade:[.78, .8, .84], bow:[1, 1, 1], exposure:1.0, hill:0x4c666c, land:0xffffff },
   dusk: { horizon:0xEFC3A2, zenith:0x46557F, sun:[-150, 40, -92], sunLight:[0xffa565, 2.6],
           hemi:[0xd8c8e0, 0x6e5e54, 1.45], sunCol:[1, .62, .32], sunDisc:[1, .82, .6],
-          cloudLit:[1, .74, .58], cloudShade:[.47, .44, .58], bow:[1, .82, .72], exposure:1.05 },
+          cloudLit:[1, .74, .58], cloudShade:[.47, .44, .58], bow:[1, .82, .72], exposure:1.05, hill:0x50435f, land:0xf0d2b0 },
 };
+const LAND = { color:0xffffff, mat:null };
 function setSky(name){
   const k = SKIES[name]; if (!k) return;
   SKY.horizon.value.set(k.horizon); SKY.zenith.value.set(k.zenith);
@@ -258,7 +293,8 @@ function setSky(name){
   SKY.bowC.value.set(k.sun[2], 0, -k.sun[0]).normalize();
   hemi.color.set(k.hemi[0]); hemi.groundColor.set(k.hemi[1]); hemi.intensity = k.hemi[2];
   for (const u of ['sunCol', 'sunDisc', 'cloudLit', 'cloudShade']) SKY[u].value.set(...k[u]);
-  SKY.bowTint.value.set(...k.bow);
+  SKY.bowTint.value.set(...k.bow); SKY.hill.value.set(k.hill); LAND.color = k.land;
+  if (floorPlane.material === LAND.mat) LAND.mat.color.set(k.land);
   renderer.toneMappingExposure = k.exposure;
   document.querySelectorAll('#skies button').forEach(x => x.classList.toggle('on', x.dataset.s === name));
 }
@@ -1057,6 +1093,29 @@ plaza.position.y = -.02;
 const floorPlane = new THREE.Mesh(new THREE.CircleGeometry(900, 64).rotateX(-Math.PI/2),
   patch(new THREE.MeshStandardMaterial({ color:0xE6E4DF, roughness:1 })));
 floorPlane.position.y = -.06; floorPlane.receiveShadow = true; scene.add(floorPlane);
+const FLOOR_PLAIN = floorPlane.material;
+// Green land: paddies and gardens in a patchwork, made once when first asked for.
+function setLand(on){
+  if (on && !LAND.mat){
+    const r = mulberry32(4417);
+    const tex = canvasTex(512, 512, (g, w, h) => {
+      const greens = ['#9fbf6e', '#8fb35e', '#b5cc80', '#a3c070', '#c9d49a', '#7fa553', '#bcc98a'];
+      g.fillStyle = greens[0]; g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h;){
+        const rh = 18 + r() * 46;
+        for (let x = 0; x < w;){ const rw = 24 + r() * 90; g.fillStyle = greens[(r() * greens.length) | 0];
+          g.fillRect(x, y, rw - 2, rh - 2); x += rw; }
+        y += rh;
+      }
+      for (let i = 0; i < 220; i++){ g.fillStyle = `rgba(52,84,40,${.2 + r() * .25})`;
+        g.beginPath(); g.arc(r() * w, r() * h, 1.5 + r() * 4, 0, 7); g.fill(); }   // palms
+    });
+    tex.repeat.set(15, 15);
+    LAND.mat = patch(new THREE.MeshStandardMaterial({ map:tex, color:LAND.color, roughness:1 }));
+  }
+  if (LAND.mat) LAND.mat.color.set(LAND.color);
+  floorPlane.material = on ? LAND.mat : FLOOR_PLAIN;
+}
 
 // Compass letters on the plaza.
 function label(text){
@@ -1324,6 +1383,8 @@ document.querySelectorAll('#tones button').forEach(b => b.onclick = () => setTon
 document.querySelectorAll('#skies button').forEach(b => b.onclick = () => setSky(b.dataset.s));
 $('foot').onchange = e => { encasement.visible = !e.target.checked; buildWater(); };
 $('water').onchange = e => { water.visible = e.target.checked; };
+$('skyline').onchange = e => { SKY.skyline.value = e.target.checked ? 1 : 0; };
+$('land').onchange = e => setLand(e.target.checked);
 $('chattra').onchange = e => { chattra.visible = e.target.checked; stub.visible = !e.target.checked; };
 let spin = false; $('spin').onchange = e => { spin = e.target.checked; };
 $('walkBtn').onclick = enterWalk;
@@ -1430,6 +1491,10 @@ function buildWater(){
   water.userData.count = landings.length;
 }
 buildWater();
+// Opening state: the mandala dress at dusk, the spouts dry.
+water.visible = $('water').checked;
+setMode('mandala');
+setSky('dusk');
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
@@ -1459,7 +1524,7 @@ renderer.setAnimationLoop(() => {
   WATER.time.value += dt; SKY.time.value += dt;
   renderer.render(scene, cam);
 });
-window.__boro = { go, setMode, setPalette, OV, overlay: loadOverlay, counts: rows, walk, enterWalk, leaveWalk, _g: groundAt, setTone, setSky, water };
+window.__boro = { go, setMode, setPalette, OV, overlay: loadOverlay, counts: rows, walk, enterWalk, leaveWalk, _g: groundAt, setTone, setSky, setLand, water };
 </script>
 </body>
 </html>
