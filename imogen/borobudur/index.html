@@ -185,7 +185,7 @@ scene.add(sun);
 const SKY = {
   horizon: { value: new THREE.Color(BG) }, zenith: { value: new THREE.Color(0x9FBAD3) },
   sunDir: { value: sun.position.clone().normalize() },
-  moonDir: { value: new THREE.Vector3(-90, 74, -55).normalize() },
+  moonDir: { value: new THREE.Vector3(-90, 120, -55).normalize() },   // opposite the sun, at its height
   bowC: { value: new THREE.Vector3(55, 0, -90).normalize() },   // bow centre on the horizon, square to the sun's bearing
   bowR: { value: THREE.MathUtils.degToRad(72) }, bowW: { value: THREE.MathUtils.degToRad(2.4) },
   time: { value: 0 },
@@ -238,12 +238,13 @@ sky.frustumCulled = false; sky.renderOrder = -1; sky.userData.noWalk = true;
 scene.add(sky);
 
 // Two skies: a clear day with a morning sun, and dusk with the sun low in the
-// west-north-west and the moon risen opposite. The rainbow keeps square to the sun.
+// west-north-west and the moon risen opposite. The moon always stands across
+// from the sun at the same height, so the rainbow arcs evenly between them. The rainbow keeps square to the sun.
 const SKIES = {
-  day:  { horizon:BG, zenith:0x9FBAD3, sun:[90, 120, 55], moon:[-90, 74, -55], sunLight:[0xfff1df, 2.4],
+  day:  { horizon:BG, zenith:0x9FBAD3, sun:[90, 120, 55], sunLight:[0xfff1df, 2.4],
           hemi:[0xffffff, 0x8f887c, 1.25], sunCol:[1, .86, .62], sunDisc:[1, .93, .78],
           cloudLit:[.94, .96, .99], cloudShade:[.78, .8, .84], bow:[1, 1, 1], exposure:1.0 },
-  dusk: { horizon:0xEFC3A2, zenith:0x46557F, sun:[-150, 40, -92], moon:[90, 52, 55], sunLight:[0xffa565, 2.6],
+  dusk: { horizon:0xEFC3A2, zenith:0x46557F, sun:[-150, 40, -92], sunLight:[0xffa565, 2.6],
           hemi:[0xd8c8e0, 0x6e5e54, 1.45], sunCol:[1, .62, .32], sunDisc:[1, .82, .6],
           cloudLit:[1, .74, .58], cloudShade:[.47, .44, .58], bow:[1, .82, .72], exposure:1.05 },
 };
@@ -253,7 +254,7 @@ function setSky(name){
   scene.background.set(k.horizon); scene.fog.color.set(k.horizon);
   sun.position.set(...k.sun); sun.color.set(k.sunLight[0]); sun.intensity = k.sunLight[1];
   SKY.sunDir.value.copy(sun.position).normalize();
-  SKY.moonDir.value.set(...k.moon).normalize();
+  SKY.moonDir.value.set(-k.sun[0], k.sun[1], -k.sun[2]).normalize();   // across from the sun, as high
   SKY.bowC.value.set(k.sun[2], 0, -k.sun[0]).normalize();
   hemi.color.set(k.hemi[0]); hemi.groundColor.set(k.hemi[1]); hemi.intensity = k.hemi[2];
   for (const u of ['sunCol', 'sunDisc', 'cloudLit', 'cloudShade']) SKY[u].value.set(...k[u]);
