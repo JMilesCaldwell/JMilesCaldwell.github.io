@@ -154,7 +154,8 @@ A page at the repo root, deliberately set aside as **your scratch substrate and 
 - **Nothing sensitive in either section.** `sandbox.html` is publicly served at `jmilescaldwell.github.io/sandbox.html` once merged to main; the comment block is visible via view-source.
 
 ### Current state of `sandbox.html`
-*Body (2026-12-17): Freeholds, milestone 1 of `freeholds/DESIGN.md` (found and grow), on the tile map of the isles (82x57, 16px tiles, soft-relief ranges traced from the Comprehensive Map, VT323 lettering, Slate panel). Choose a power, drive the cart, found a freehold, assign souls to tiles or the carpenter's yard, end the month; food grows new souls. Saves in localStorage. Joe is meant to play it and say what feels off. Memory log: latest entries are the design decisions and milestone 1 notes.*
+*Body (2026-12-17): Freeholds, milestones 1 to 3 of `freeholds/DESIGN.md` (found, grow, build and trade; section 13 has the built numbers), on the tile map of the isles (82x57, 16px tiles, soft-relief ranges traced from the Comprehensive Map, VT323 lettering, Slate panel). Choose a power, drive the cart (click or number pad), found a freehold, assign souls to tiles and buildings, raise buildings with works and bronze, haul goods by cart to your capital's market (prices read live from `exchange.html`), pay or refuse the Crown's cut. Saves in localStorage (`freeholds-m2`). Joe is meant to play it and say what feels off. Memory log: latest entries are the design decisions and milestone notes.*
+
 
 ### Security posture
 - `robots.txt` at repo root disallows `/sandbox.html` for all crawlers and blocks major AI-training UAs site-wide (GPTBot, ClaudeBot, anthropic-ai, CCBot, Google-Extended, PerplexityBot, Bytespider, Amazonbot, cohere-ai, Meta-ExternalAgent).

@@ -1127,12 +1127,27 @@
   Yields in yields() (first draft numbers). Test hooks: window.__G, __api.
   Build: scratchpad template tail2.html with __TILES__ (tiles.py) spliced after
   the memory log; m1.js was the game layer source. Next: milestone 2 (market).
+  [2026-12-17] Freeholds milestones 2+3 built together (Joe, mid-run: "I would
+  also like to include the town building aspects"). Numbers in
+  freeholds/DESIGN.md section 13. Notes for next time:
+    - Build pipeline lives in the scratchpad only (head.html + game.js +
+      foot.html -> build.sh splices into sandbox.html after this log). If the
+      scratchpad is gone, cut sandbox.html's body apart again the same way.
+    - Market reads exchange.html live with fetch + regex; fails on file://,
+      which is fine for Pages. Keep one source of truth; no copied tables.
+    - Carts no longer vanish on founding: they keep a hired carter and haul.
+      Population cost = souls who board. DESIGN section 3 says so now.
+    - Tory penalty set at 6/10 loyal (not 4/8): 4 crippled freeholds in year 2.
+    - Mobile layout bug fixed: Chrome on tablets widened the layout viewport
+      for the 1280px canvas; use documentElement.clientWidth + max-width.
+    - Test scripts (play2.js all powers x 6 years, paths.js, click.js, big.js)
+      were in the scratchpad; rewrite on demand via __api hooks.
 -->
   <style>
     @font-face { font-family: 'VT323'; src: url('resources/fonts/vt323-latin-400-normal.woff2') format('woff2'); }
     html, body { margin: 0; background: #161514; color: #d8d1c0; font: 14px/1.45 system-ui, sans-serif; }
     #wrap { display: flex; justify-content: center; padding: 10px 0 6px; }
-    #scr { touch-action: none; cursor: grab; display: block; }
+    #scr { touch-action: none; cursor: grab; display: block; max-width: calc(100vw - 8px); }
     #ctl { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; align-items: center; padding: 4px 10px 12px; }
     #ctl span { opacity: .7; }
     #ctl button { font: inherit; background: #2a2927; color: #d8d1c0; border: 1px solid #4b4943; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
@@ -1141,9 +1156,9 @@
   </style>
 </head>
 <body>
-  <!-- Freeholds, milestone 1 (2026-12-17): found and grow. Design: freeholds/DESIGN.md -->
+  <!-- Freeholds, milestones 1 to 3 (2026-12-17): found, grow, build and trade. Design: freeholds/DESIGN.md -->
   <div id="wrap"><canvas id="scr" width="1280" height="800"></canvas></div>
-  <p id="note">Freeholds, milestone 1: found and grow. Choose a power; your cart waits outside its capital. Click a tile to send the cart there (roads are quick, woods, hills and marsh slow, mountains closed to carts). On good land press <b>Found a freehold here</b> (or F). Click your freehold to open it: pick a soul, then a tile or the carpenter's yard; click a worked tile again to change its good. <b>End the month</b> (or Enter) to grow. Each soul eats 2 food a month; 200 food in store brings a new soul. The game saves itself in this browser. Drag to pan, arrow keys too.</p>
+  <p id="note">Freeholds, milestones 1 to 3: found, grow, build and trade. Choose a power; your cart waits outside its capital. Click a tile to drive there, or step with the number pad (roads are quick; woods, hills and marsh slow; mountains closed to carts). Hovering land with a cart selected shows what a freehold there would work. Press <b>Found a freehold here</b> (or F). In the freehold, pick a soul, then a tile or a building; click a worked tile again to change its good. Choose what to raise; carpenters turn timber into the works that pay for it. Load goods into a cart at the gate and drive it to your capital to sell them; the market sells carts, bread and settlers, and the Crown takes its cut. <b>Enter</b> ends the month, <b>Esc</b> closes a screen. The game saves itself in this browser.</p>
 
   <script src="resources/berynian.js"></script>
   <script>
@@ -1519,26 +1534,55 @@
     bctx.putImageData(img, 0, 0);
   }
 
-  // ---------------------------------------------------------------- the game, milestone 1: found and grow
-  // One turn is one Berynian month. Everything deterministic; the game saves itself in this browser.
+  // ---------------------------------------------------------------- the game: found, grow, build and trade (milestones 1 to 3 of freeholds/DESIGN.md)
+  // One turn is one Berynian month. Everything is deterministic; the game saves itself in this browser.
   const POWERS = { silt: 'Silt', azure: 'Azure', caldwell: 'Caldwell', margraeve: 'Dusk' };
-  const SAVE = 'freeholds-m1';
+  const SAVE = 'freeholds-m2';
   // names offered for new freeholds, in the isles' register (hand-written; add, don't generate)
   const FH_NAMES = ['Brackenhold', 'Saltmarrow', 'Coldharbour', 'Tallowmere', 'Fennick', 'Grisby Holt', 'Ashcombe', 'Wethergate', 'Lanternwick', 'Hollin Reach',
     'Marrowfield', 'Stonecrop', 'Gullhaven', 'Thistlewaite', 'Oakenshaw', 'Ravensmoor', 'Hearthbrook', 'Driftwell', 'Copperslade', 'Mossgarth', 'Elderholm', 'Tinker’s Rest'];
-  const G = { started: false, turn: 0, purse: 400, fh: [], carts: [], news: [], nameIx: 0 };
+  const G = { started: false, turn: 0, purse: 400, fh: [], carts: [], news: [], nameIx: 0, cut: 10, drift: {}, embargo: {}, sales: 0, renown: 0, renownNeed: 60, docks: 0, engaged: 0 };
   const MONTHS = Berynian.NAMED_MONTHS;
   function gameDate(t = G.turn) {
     const m = (2 + t) % 10, year = 787 + Math.floor((2 + t) / 10), month = MONTHS[m];
     const season = Berynian.SEASON_MAPPING.find(s => s.months.includes(month)).season;
     return { year, month, season, dayOfMonth: 1, dayOfWeek: '', key: `freeholds-${year}-${month}` };
   }
+  const gname = g => g === 'Weapons/Armor' ? 'Weapons/Armour' : g; // the Exchange keeps its own key; the game spells it the isles' way
+  const short = g => ({ 'Botanical Specimens': 'Botanicals', 'Weapons/Armor': 'Arms', 'Luxury Goods': 'Luxuries', 'Salted Fish': 'Salt fish' })[g] || g;
 
-  // ---- what a tile yields for one freeholder (experts double this in a later milestone)
+  // ---- the Exchange: one source of truth for goods and prices, read from exchange.html itself
+  const EX = { ok: false, err: '' };
+  fetch('exchange.html').then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).then(t => {
+    const grab = re => { const m = t.match(re); if (!m) throw new Error('shape'); return JSON.parse(m[1]); };
+    EX.names = grab(/const commodityNames = (\[[\s\S]*?\]);/);
+    EX.base = grab(/const basePrices = (\[[\s\S]*?\]);/);
+    EX.avail = grab(/const availabilityScores = (\{[\s\S]*?\});/);
+    EX.season = grab(/const seasonalMultipliers = (\{[\s\S]*?\}\s*\});/);
+    EX.ok = true; frame();
+  }).catch(() => { EX.err = 'The Exchange could not be read, so the market is shut. (It opens when the page is served from the site.)'; });
+  // the Exchange's own arithmetic, driven by the game's date instead of the real one
+  function exHash(seed) { let h = 0; for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0; return h; }
+  function exPrice(g) {
+    const i = EX.names.indexOf(g); if (i < 0) return 0;
+    const d = gameDate(), seed = parseInt(`${MONTHS.indexOf(d.month) + 1}${d.year}`, 10);
+    const det = (((seed + G.turn % 4) * 2654435761) % 1000) / 1000 + 0.5;
+    const loc = POWERS[PLAYER], avail = (EX.avail[loc] || EX.avail.Caldwell)[i];
+    const r = (exHash(`${det}-${loc}-${g}`) % 1000) / 1000 + 0.5;
+    const sm = EX.season[d.season] ? (EX.season[d.season][g] ?? 1) : 1;
+    return Math.max(1, (EX.base[i] + r * avail) * sm);
+  }
+  const drift = g => G.drift[g] || 1;
+  const sellPrice = g => Math.max(1, Math.round(exPrice(g) * drift(g)));
+  const buyPrice = g => Math.max(1, Math.ceil(exPrice(g) * drift(g) * 1.25));
+
+  // ---- what a tile yields for one soul
   const GRAIN = { [MEADOW]: 5, [PLAINS]: 5, [SCRUB]: 3, [MOOR]: 3, [MARSH]: 3, [TUNDRA]: 2, [FUNGAL]: 2, [WASTES]: 1, [SALT]: 0 };
-  function yields(i) {
-    const y = {}, b = BASE[i], f = FEAT[i], w = FK[i], tx = i % TW, east = tx >= TW / 2;
-    if (i < 0 || !isLandB(b)) return y; // fishing needs a quay: a later milestone
+  function rawYields(i) {
+    const y = {}; if (i < 0) return y;
+    const b = BASE[i], f = FEAT[i], w = FK[i], tx = i % TW, east = tx >= TW / 2;
+    if (b === COAST) { y.Fish = 4; if (east) y.Amber = 2; return y; }
+    if (b === OCEAN) { y.Fish = 2; return y; }
     if (f === 2) { if (b === SALT) { y.Salt = 3; return y; } y.Copper = east ? 4 : 2; y.Tin = east ? 2 : 4; y.Iron = 1; return y; }
     let g = GRAIN[b] || 0; if (w) g = Math.floor(g / 2); if (f === 1) g = g ? Math.max(1, g - 2) : 0; if (g) y.Grain = g;
     if (w) y.Timber = w <= 2 ? 6 : 4;
@@ -1551,7 +1595,28 @@
     if (w === 3 || w === 4) y.Incense = 3;
     return y;
   }
+  // specials: a few tiles carry something rich that doubles one good (placed by seeded hash, the same for everyone)
+  const SPNAME = { Grain: 'deep loam', Timber: 'old growth', Wool: 'fat pasture', Copper: 'copper seam', Tin: 'tin seam', Iron: 'iron lode', Salt: 'salt spring',
+    Fungus: 'fairy ring', Blackleaf: 'blackleaf patch', Incense: 'resin grove', 'Botanical Specimens': 'rare flora', Fish: 'herring shoal', Amber: 'amber bed' };
+  const SPCOL = { Grain: '#e8d27a', Timber: '#8fc07a', Wool: '#f3efe2', Copper: '#e08a4f', Tin: '#c3ccd3', Iron: '#9aa0a8', Salt: '#ffffff', Fungus: '#cfa2e6',
+    Blackleaf: '#7aa04e', Incense: '#e8b07a', 'Botanical Specimens': '#a6e8bb', Fish: '#9fd2f0', Amber: '#f2b636' };
+  const SPECIAL = new Array(N).fill(null);
+  for (let i = 0; i < N; i++) {
+    if (BASE[i] === OCEAN) continue; const tx = i % TW, ty = Math.floor(i / TW);
+    if (hash(tx, ty, 99) >= 0.035) continue;
+    const goods = Object.keys(rawYields(i)); if (!goods.length) continue;
+    const g = goods[Math.floor(hash(tx, ty, 98) * goods.length)]; SPECIAL[i] = { g, n: SPNAME[g] };
+  }
+  // what a soul gets from tile i; water needs the freehold to have a quay
+  function yields(i, h) {
+    if (i < 0) return {};
+    if (!isLandB(BASE[i]) && !(h && h.b && h.b.quay)) return {};
+    const y = rawYields(i), sp = SPECIAL[i]; if (sp && y[sp.g]) y[sp.g] *= 2;
+    return y;
+  }
   const FOODS = ['Grain', 'Fish'];
+  const ABSTRACT = ['Works', 'Accord', 'Renown'];
+  const foodFirst = y => (a, b) => (FOODS.includes(b) * 10 + y[b]) - (FOODS.includes(a) * 10 + y[a]);
   // the freehold's own tile works itself: its food, a little more, and its best raw good beside it
   function centreYield(i) {
     const y = yields(i), out = { Grain: Math.max(2, (y.Grain || 0) + 1) };
@@ -1564,7 +1629,9 @@
   const ring = (tx, ty, r = 1) => { const a = []; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const i = tIdx(tx + dx, ty + dy); if (i >= 0) a.push(i); } return a; };
   const NATIVE = new Map(); // tile -> the place that works it
   for (const p of PLACES) for (const i of ring(p.tx, p.ty, p.big ? 2 : 1)) if (!NATIVE.has(i)) NATIVE.set(i, p);
-  function workedBy(i, except) { for (const h of G.fh) if (h !== except && (h.tx + h.ty * TW === i || h.souls.some(s => s.tile === i))) return h; return null; }
+  const hIdx = h => h.ty * TW + h.tx;
+  function workedBy(i, except) { for (const h of G.fh) if (h !== except && (hIdx(h) === i || h.souls.some(s => s.tile === i))) return h; return null; }
+  const coastal = (tx, ty) => ring(tx, ty).some(i => !isLandB(BASE[i]));
   function canFound(tx, ty) {
     const i = tIdx(tx, ty); if (i < 0 || !isLandB(BASE[i])) return 'Not on water.';
     if (FEAT[i] === 2) return 'Nothing grows on the mountains.';
@@ -1572,6 +1639,9 @@
     for (const h of G.fh) if (Math.max(Math.abs(h.tx - tx), Math.abs(h.ty - ty)) <= 2) return 'Too near ' + h.name + '.';
     return null;
   }
+  const capital = () => byName[POWERS[PLAYER]];
+  const atCapital = u => { const c = capital(); return u.tx === c.tx && u.ty === c.ty; };
+  const holdAt = (tx, ty) => G.fh.find(h => h.tx === tx && h.ty === ty);
 
   // ---- moving: roads cost a third, rough ground two, carts cannot climb mountains
   const D8 = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
@@ -1608,77 +1678,216 @@
     }
   }
 
-  // ---- a freehold's month
-  const BUILD = { carpenter: { name: "Carpenter's yard", slots: 3, from: 'Timber', to: 'Works', per: 3 } };
-  function soulYield(h, s) { if (s.tile == null) return null; const y = yields(s.tile); return y[s.good] ? [s.good, y[s.good]] : null; }
+  // ---- buildings. Level 0 is "not built". Works come from the carpenter's yard; bronze from the smithy or the market.
+  // Every freehold starts with level 1 of the moot hall, shrine, yard, smithy and storehouse.
+  const BLD = {
+    moot: { names: [null, 'Moot hall', 'Moot house', 'Assembly hall'], size: [0, 1, 4, 8], works: [0, 0, 64, 120], bronze: [0, 0, 0, 50], free: [0, 1, 2, 3], worker: 'Speaker', job: { to: 'Accord', per: [0, 3, 4, 6] }, note: 'Speakers make Accord, which wins souls to the cause.' },
+    shrine: { names: [null, 'Shrine', 'Chapel', 'Temple'], size: [0, 1, 3, 6], works: [0, 0, 52, 120], bronze: [0, 0, 0, 30], free: [0, 1, 1, 2], worker: 'Priest', job: { to: 'Renown', per: [0, 2, 3, 4] }, note: 'Priests make Renown, which draws settlers to your capital.' },
+    yard: { names: [null, "Carpenter's yard", 'Joinery', 'Timber mill'], size: [0, 1, 3, 8], works: [0, 0, 52, 120], bronze: [0, 0, 0, 50], worker: 'Carpenter', job: { from: ['Timber'], to: 'Works', per: [0, 3, 6, 9] }, note: 'Carpenters turn timber into works, which raise everything else.' },
+    smithy: { names: [null, 'Smithy', 'Foundry', 'Bronzeworks'], size: [0, 1, 4, 8], works: [0, 0, 64, 160], bronze: [0, 0, 20, 50], worker: 'Smith', job: { from: ['Copper', 'Tin'], both: true, to: 'Bronze', per: [0, 3, 6, 9] }, note: 'Smiths melt a copper and a tin into each bronze.' },
+    armourer: { names: [null, 'Armourer', 'Arsenal'], size: [0, 1, 6], works: [0, 52, 120], bronze: [0, 0, 50], worker: 'Armourer', job: { from: ['Bronze', 'Iron'], to: 'Weapons/Armor', per: [0, 3, 6] }, note: 'Beats bronze or iron into arms.' },
+    brew: { names: [null, 'Brewhouse', 'Great brewhouse'], size: [0, 1, 6], works: [0, 40, 120], bronze: [0, 0, 50], worker: 'Brewer', job: { from: ['Grain'], to: 'Ale', per: [0, 3, 6] }, note: 'Brews ale from spare grain, never from the souls’ bread.' },
+    vinery: { names: [null, 'Vinery', 'Wine press'], size: [0, 1, 6], works: [0, 40, 120], bronze: [0, 0, 50], worker: 'Vintner', warm: true, job: { from: ['Grain'], to: 'Wine', per: [0, 3, 6] }, note: 'Wine from warm fields; needs warm ground.' },
+    atelier: { names: [null, 'Atelier', 'Guild atelier'], size: [0, 1, 6], works: [0, 52, 120], bronze: [0, 0, 50], worker: 'Artisan', job: { from: ['Wool', 'Incense', 'Amber'], ratio: 2, to: 'Luxury Goods', per: [0, 3, 6] }, note: 'Two of wool, incense or amber make one luxury.' },
+    store: { names: [null, 'Storehouse', 'Warehouse', 'Great storehouse'], size: [0, 1, 1, 6], works: [0, 0, 80, 120], bronze: [0, 0, 0, 20], cap: [0, 100, 200, 300], note: 'Keeps more of each good before it spoils.' },
+    quay: { names: [null, 'Quay'], size: [0, 4], works: [0, 80], bronze: [0, 0], coast: true, note: 'Lets souls fish the water tiles.' },
+    palisade: { names: [null, 'Palisade', 'Fort', 'Fortress'], size: [0, 3, 6, 8], works: [0, 64, 120, 320], bronze: [0, 0, 100, 100], note: 'Stands against raids when war comes.' },
+  };
+  const BORDER = ['moot', 'shrine', 'yard', 'smithy', 'armourer', 'brew', 'vinery', 'atelier', 'store', 'quay', 'palisade'];
+  const CART = { works: 40, bronze: 0 };
+  const SLOTS = 3;
+  function cause(h) { return h.souls.length ? Math.min(100, Math.floor(h.accord * 2 / h.souls.length)) : 0; } // 50 Accord wins one soul
+  function modOf(h) { // the cause lifts every worker; too many Crown-loyal souls drag them down
+    const c = cause(h), loyal = Math.round(h.souls.length * (100 - c) / 100);
+    return (c >= 100 ? 2 : c >= 50 ? 1 : 0) - (loyal > 10 ? 2 : loyal > 6 ? 1 : 0);
+  }
+  const lvName = (k, lv) => BLD[k].names[lv];
+  const capOf = h => BLD.store.cap[h.b.store || 1];
+  function soulYield(h, s) {
+    if (s.tile == null) return null; const y = yields(s.tile, h)[s.good];
+    return y ? [s.good, Math.max(0, y + modOf(h))] : null;
+  }
   function production(h) {
-    const out = centreYield(h.ty * TW + h.tx), use = {};
+    const m = modOf(h), out = centreYield(hIdx(h)), use = {}, eat = h.souls.length * 2;
     for (const s of h.souls) { const r = soulYield(h, s); if (r) out[r[0]] = (out[r[0]] || 0) + r[1]; }
-    for (const k in BUILD) {
-      const B = BUILD[k], n = h.souls.filter(s => s.bld === k).length; if (!n) continue;
-      const have = (h.store[B.from] || 0) + (out[B.from] || 0), made = Math.min(have, n * B.per);
-      use[B.from] = made; out[B.to] = (out[B.to] || 0) + made;
+    const avail = g => (h.store[g] || 0) + (out[g] || 0) - (use[g] || 0);
+    const made = {};
+    for (const k of BORDER) {
+      const B = BLD[k], lv = h.b[k] || 0; if (!lv || !B.job) continue;
+      const n = h.souls.filter(s => s.bld === k).length;
+      let cap = n * Math.max(0, B.job.per[lv] + m) + (k === 'yard' && PLAYER === 'caldwell' ? n : 0);
+      let got = 0;
+      if (!B.job.from) got = cap;
+      else if (B.job.from[0] === 'Grain') { // only spare grain: the souls eat first
+        const spare = Math.max(0, (out.Grain || 0) - (use.Grain || 0) + (out.Fish || 0) - eat);
+        got = Math.min(cap, spare); use.Grain = (use.Grain || 0) + got;
+      } else if (B.job.both) {
+        got = Math.min(cap, ...B.job.from.map(avail)); for (const g of B.job.from) use[g] = (use[g] || 0) + got;
+      } else {
+        const ratio = B.job.ratio || 1; let need = cap * ratio;
+        for (const g of B.job.from) { const t = Math.min(need, avail(g)); if (t > 0) { use[g] = (use[g] || 0) + t; need -= t; } }
+        got = Math.floor((cap * ratio - need) / ratio);
+      }
+      got += B.free ? B.free[lv] : 0;
+      made[k] = got; if (got) out[B.job.to] = (out[B.job.to] || 0) + got;
     }
-    const food = FOODS.reduce((a, g) => a + (out[g] || 0), 0);
-    return { out, use, food, eat: h.souls.length * 2 };
+    const food = (out.Grain || 0) - (use.Grain || 0) + (out.Fish || 0);
+    return { out, use, food, eat, made, mod: m };
   }
   function bestTileFor(h, prefer) {
     let best = null, bv = -1;
     for (const i of ring(h.tx, h.ty)) {
-      if (i === h.ty * TW + h.tx || NATIVE.has(i) || workedBy(i) ) continue;
-      const y = yields(i); const g = prefer && y[prefer] ? prefer : Object.keys(y).sort((a, b) => (FOODS.includes(b) * 10 + y[b]) - (FOODS.includes(a) * 10 + y[a]))[0];
+      if (i === hIdx(h) || NATIVE.has(i) || workedBy(i)) continue;
+      const y = yields(i, h), g = prefer && y[prefer] ? prefer : Object.keys(y).sort(foodFirst(y))[0];
       if (!g) continue; const v = (FOODS.includes(g) ? 10 : 0) + y[g]; if (v > bv) { bv = v; best = [i, g]; }
     }
     return best;
   }
   function newSoul(h) { const s = { kind: 'Freeholder', tile: null, good: null, bld: null }; const b = bestTileFor(h); if (b) { s.tile = b[0]; s.good = b[1]; } h.souls.push(s); return s; }
+  function nextLevel(h, k) { const B = BLD[k], lv = h.b[k] || 0; return lv + 1 < B.names.length ? lv + 1 : 0; }
+  function whyNot(h, k) { // why a building cannot be raised here yet, or null
+    const B = BLD[k], lv = nextLevel(h, k); if (!lv) return 'Finished';
+    if (h.souls.length < B.size[lv]) return `Needs ${B.size[lv]} souls`;
+    if (B.coast && !coastal(h.tx, h.ty)) return 'Needs the shore';
+    if (B.warm && CLIM[hIdx(h)] < 5) return 'Too cold for vines';
+    return null;
+  }
+  function costOf(h, p) { if (p.k === 'cart') return CART; const B = BLD[p.k]; return { works: B.works[p.lv], bronze: B.bronze[p.lv] }; }
+  const projName = p => p.k === 'cart' ? 'A cart' : lvName(p.k, p.lv);
+  function complete(h) {
+    const p = h.build, c = costOf(h, p);
+    h.store.Works = (h.store.Works || 0) - c.works; if (c.bronze) h.store.Bronze -= c.bronze;
+    if (p.k === 'cart') { G.carts.push(newCart(h.tx, h.ty, 0, 0)); news(`${h.name}: a new cart and its carter wait at the gate.`); }
+    else { h.b[p.k] = p.lv; news(`${h.name} raises a ${projName(p).toLowerCase()}.`); }
+    h.build = null;
+  }
+  function hurryPrice(h) {
+    if (!h.build) return 0; const c = costOf(h, h.build);
+    const w = Math.max(0, c.works - (h.store.Works || 0)), b = Math.max(0, c.bronze - (h.store.Bronze || 0));
+    return w * 4 + (b ? b * (EX.ok ? buyPrice('Bronze') : 60) : 0);
+  }
+  function hurry(h) {
+    const p = hurryPrice(h); if (!h.build) return; if (p > G.purse) return say(`That costs ${p} gp; the purse holds ${G.purse}.`);
+    const c = costOf(h, h.build); G.purse -= p;
+    h.store.Works = Math.max(h.store.Works || 0, c.works); if (c.bronze) h.store.Bronze = Math.max(h.store.Bronze || 0, c.bronze);
+    complete(h); say('Paid. Hired hands finish the work.'); save(); frame();
+  }
+
+  // ---- carts: two holds of up to 100 goods, up to four souls riding, and a hired carter who drives it even when empty
+  function newCart(tx, ty, souls, prov) { return { tx, ty, souls, prov, moves: 2, max: 2, path: [], hold: [] }; }
+  const HOLDS = 2, HOLDCAP = 100, RIDERS = 4;
+  function cartSpace(u, g) { const h = u.hold.find(x => x.g === g); if (h) return HOLDCAP - h.n; return u.hold.length < HOLDS ? HOLDCAP : 0; }
+  function cartAdd(u, g, n) { let h = u.hold.find(x => x.g === g); if (!h) { h = { g, n: 0 }; u.hold.push(h); } h.n += n; }
+  function cartTake(u, ix, n) { const h = u.hold[ix]; h.n -= n; if (h.n <= 0) u.hold.splice(ix, 1); }
+  function load(u, h, g) {
+    const n = Math.min(h.store[g] || 0, cartSpace(u, g)); if (!n) return say(cartSpace(u, g) ? `No ${gname(g)} in store.` : 'Both holds are taken.');
+    h.store[g] -= n; if (!h.store[g]) delete h.store[g]; cartAdd(u, g, n); save(); frame();
+  }
+  function unload(u, h, ix) { const c = u.hold[ix]; h.store[c.g] = (h.store[c.g] || 0) + c.n; u.hold.splice(ix, 1); save(); frame(); }
   function found(u) {
     const why = canFound(u.tx, u.ty); if (why) { say(why); return; }
-    const h = { name: FH_NAMES[G.nameIx++ % FH_NAMES.length], tx: u.tx, ty: u.ty, souls: [], store: {}, food: u.prov, founded: G.turn };
+    if (!u.souls) return say('A freehold needs souls: this cart carries only its carter.');
+    const h = { name: FH_NAMES[G.nameIx++ % FH_NAMES.length], tx: u.tx, ty: u.ty, souls: [], store: {}, food: u.prov, founded: G.turn, accord: 0, build: null,
+      b: { moot: 1, shrine: 1, yard: 1, smithy: 1, store: 1 } };
     G.fh.push(h); for (let n = 0; n < u.souls; n++) newSoul(h);
-    G.carts.splice(G.carts.indexOf(u), 1); S.sel = null;
-    news(`${h.name} is founded: ${h.souls.length} souls, ${h.food} food in store.`);
+    for (const c of u.hold) h.store[c.g] = (h.store[c.g] || 0) + c.n;
+    news(`${h.name} is founded: ${h.souls.length} souls, ${h.food} food in store. The cart stays with its carter, empty and ready to haul.`);
+    u.souls = 0; u.prov = 0; u.hold = []; u.path = [];
     S.open = h; centreOn(h.tx, h.ty); save(); frame();
   }
+
+  // ---- the month
   function endTurn() {
     G.news = []; S.newsSeen = false;
     for (const h of G.fh) {
       const p = production(h);
-      for (const g in p.use) h.store[g] = (h.store[g] || 0) - p.use[g];
-      for (const g in p.out) if (!FOODS.includes(g)) h.store[g] = (h.store[g] || 0) + p.out[g];
+      for (const g in p.use) if (g !== 'Grain') h.store[g] = (h.store[g] || 0) - p.use[g];
+      for (const g in p.out) {
+        if (FOODS.includes(g)) continue;
+        if (g === 'Accord') h.accord += p.out[g]; else if (g === 'Renown') G.renown += p.out[g]; else h.store[g] = (h.store[g] || 0) + p.out[g];
+      }
+      for (const g in h.store) if (h.store[g] <= 0) delete h.store[g];
       h.food += p.food - p.eat;
       if (h.food >= 200) { h.food -= 200; newSoul(h); news(`A child is born in ${h.name}: ${h.souls.length} souls.`); }
-      if (h.food < 0) { h.food = 0; if (h.souls.length > 1) { h.souls.pop(); news(`Hunger in ${h.name}: a soul is lost.`); } else news(`${h.name} is starving.`); }
-      for (const g in h.store) if (g !== 'Works' && h.store[g] > 100) { news(`${h.name}: ${h.store[g] - 100} ${g} spoil, the storehouse is full.`); h.store[g] = 100; }
+      if (h.food < 0) {
+        h.food = 0;
+        if (h.souls.length > 1) { const ix = h.souls.findIndex(s => s.tile == null && !s.bld); h.souls.splice(ix < 0 ? h.souls.length - 1 : ix, 1); news(`Hunger in ${h.name}: a soul is lost.`); }
+        else news(`${h.name} is starving.`);
+      }
+      if (h.build) { const c = costOf(h, h.build); if ((h.store.Works || 0) >= c.works && (h.store.Bronze || 0) >= c.bronze) complete(h); }
+      const cap = capOf(h);
+      for (const g in h.store) if (g !== 'Works' && h.store[g] > cap) { news(`${h.name}: ${h.store[g] - cap} ${gname(g)} spoil; the storehouse is full.`); h.store[g] = cap; }
     }
     for (const u of G.carts) {
-      u.prov -= u.souls; if (u.prov < 0) { u.prov = 0; if (u.souls > 1) { u.souls--; news('The cart runs out of provisions: a soul is lost on the road.'); } }
-      u.moves = u.max; advance(u);
+      u.prov -= u.souls;
+      if (u.prov < 0) { u.prov = 0; if (u.hungry) { u.souls--; news('A cart has gone a month without bread: a soul is lost on the road.'); } else { u.hungry = true; news('A cart’s bread is gone. Its riders will not last another month on the road.'); } }
+      else if (u.prov >= u.souls) u.hungry = false;
+      u.moves = u.max; const had = u.path.length; advance(u);
+      if (had && !u.path.length) { u.arrived = true; const h = holdAt(u.tx, u.ty); news(atCapital(u) ? `A cart reaches ${POWERS[PLAYER]}; the market is open to it.` : h ? `A cart reaches ${h.name}.` : 'A cart reaches the end of its road.'); }
+    }
+    for (const g in G.drift) { G.drift[g] += (1 - G.drift[g]) * 0.08; if (Math.abs(G.drift[g] - 1) < 0.005) delete G.drift[g]; }
+    while (G.renown >= G.renownNeed) {
+      G.renown -= G.renownNeed; G.renownNeed += 20; G.docks++;
+      news(`Drawn by the company’s good name, a family of freeholders arrives at ${POWERS[PLAYER]}. They wait at the market for a cart.`);
     }
     G.turn++;
     const d = gameDate(); if (d.month === 'Vinetide') news(`A new year: ${d.year} Y.S.`);
     news(`${d.month}, ${d.season}. Sea lanes ${Berynian.seaLanesOpen(d) ? 'open' : 'closed'}.`);
+    if (S.sel && G.carts.includes(S.sel) && S.sel.arrived) arrive(S.sel);
+    for (const u of G.carts) delete u.arrived;
     save(); frame();
   }
   function news(s) { G.news.push(s); }
-  function say(s) { S.toast = s; frame(); clearTimeout(say.t); say.t = setTimeout(() => { S.toast = ''; frame(); }, 2800); }
+  function say(s) { S.toast = s; frame(); clearTimeout(say.t); say.t = setTimeout(() => { S.toast = ''; frame(); }, 3200); }
   function save() { try { localStorage.setItem(SAVE, JSON.stringify({ G, PLAYER })); } catch (e) { } }
-  function load() { try { const o = JSON.parse(localStorage.getItem(SAVE)); if (o && o.G && o.G.started) { Object.assign(G, o.G); PLAYER = o.PLAYER; return true; } } catch (e) { } return false; }
+  function load_() { try { const o = JSON.parse(localStorage.getItem(SAVE)); if (o && o.G && o.G.started) { Object.assign(G, o.G); PLAYER = o.PLAYER; return true; } } catch (e) { } return false; }
   function startAs(k) {
-    PLAYER = k; Object.assign(G, { started: true, turn: 0, purse: 400, fh: [], carts: [], news: [], nameIx: Math.floor(hash(k.length, 3, 9) * FH_NAMES.length) });
-    const cap = byName[POWERS[k]];
+    PLAYER = k;
+    Object.assign(G, { started: true, turn: 0, purse: 400, fh: [], carts: [], news: [], nameIx: Math.floor(hash(k.length, 3, 9) * FH_NAMES.length), cut: 10, drift: {}, embargo: {}, sales: 0, renown: 0, renownNeed: 60, docks: 0, engaged: 0 });
+    const cap = capital();
     // the cart waits on a road tile just outside the capital
     let at = null;
     for (let r = 1; r < 6 && !at; r++) for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r && !at; dx++) {
       const i = tIdx(cap.tx + dx, cap.ty + dy); if (Math.max(Math.abs(dx), Math.abs(dy)) === r && i >= 0 && ROAD[i] && isLandB(BASE[i])) at = [cap.tx + dx, cap.ty + dy];
     }
     if (!at) at = [cap.tx, cap.ty + 1];
-    G.carts.push({ tx: at[0], ty: at[1], souls: 3, prov: 40, moves: 2, max: 2, path: [] });
-    news(`${d0().month}, ${d0().season}, ${d0().year} Y.S. A cart of ${FACTION[k].name} waits outside ${POWERS[k]}. Find good land and found a freehold.`);
-    S.sel = G.carts[0]; centreOn(at[0], at[1]); save();
+    G.carts.push(newCart(at[0], at[1], 3, 40));
+    news(`${gameDate().month}, ${gameDate().season}, ${gameDate().year} Y.S. A cart of ${FACTION[k].name} waits outside ${POWERS[k]}: three souls and forty days of bread. Find good land and found a freehold.`);
+    S.sel = G.carts[0]; S.open = null; S.market = null; centreOn(at[0], at[1]); save();
   }
-  const d0 = () => gameDate();
   function centreOn(tx, ty) { S.vx = tx * TS - MAPW / 2; S.vy = ty * TS - MAPH / 2; clampView(); dirty = true; }
+
+  // ---- the market at your capital
+  function sell(u, ix) {
+    const c = u.hold[ix], g = c.g; if (!EX.ok) return;
+    if (G.embargo[g]) return say(`The Crown will not take ${gname(g)} until the arrears are paid.`);
+    if (ABSTRACT.includes(g) || !EX.names.includes(g)) return say('Nobody buys that here.');
+    const p = sellPrice(g), gross = p * c.n, cut = Math.round(gross * G.cut / 100);
+    G.purse += gross - cut; G.drift[g] = Math.max(0.3, drift(g) * (1 - c.n * 0.0015 * (PLAYER === 'silt' ? 0.5 : 1)));
+    say(`Sold ${c.n} ${gname(g)} for ${gross} gp; the Crown takes ${cut}.`);
+    u.hold.splice(ix, 1); G.sales++;
+    if (G.cut < 70 && hash(G.turn, G.sales, 71) < 0.08) S.raise = { by: 1 + Math.floor(hash(G.turn, G.sales, 72) * 4), g };
+    save(); frame();
+  }
+  function buy(u, g) {
+    if (!EX.ok) return; if (G.embargo[g]) return say(`${gname(g)} is under embargo.`);
+    const p = buyPrice(g), n = Math.min(cartSpace(u, g), Math.floor(G.purse / p));
+    if (!cartSpace(u, g)) return say('Both holds are taken.'); if (!n) return say('The purse is too light.');
+    G.purse -= n * p; cartAdd(u, g, n); G.drift[g] = Math.min(2, drift(g) * (1 + n * 0.001 * (PLAYER === 'silt' ? 0.5 : 1)));
+    say(`Bought ${n} ${gname(g)} for ${n * p} gp.`); save(); frame();
+  }
+  const settlerPrice = () => 150 + 30 * G.engaged;
+  function answerRaise(yes) {
+    const r = S.raise; S.raise = null;
+    if (yes) { G.cut += r.by; news(`The Crown’s cut rises to ${G.cut} in a hundred.`); say(`The cut is now ${G.cut} in a hundred.`); }
+    else {
+      let h = null; for (const x of G.fh) if ((x.store[r.g] || 0) > (h ? h.store[r.g] || 0 : 0)) h = x;
+      const burnt = h ? Math.min(100, h.store[r.g]) : 0; if (h) { h.store[r.g] -= burnt; if (!h.store[r.g]) delete h.store[r.g]; }
+      G.embargo[r.g] = Math.round(exPrice(r.g) * 60);
+      say(burnt ? `In ${h.name} the freeholders burn ${burnt} ${gname(r.g)} on the green. The Crown embargoes it.` : `The freeholders refuse. The Crown embargoes ${gname(r.g)}.`);
+    }
+    save(); frame();
+  }
 
   // ---------------------------------------------------------------- lettering (antialiased at double resolution, softened, like phosphor)
   const FONTS = { vt: { fam: 'VT323', label: 8, big: 10, ui: 8, head: 8, line: 10, card: 9, cardHead: 11, bar: 8 } };
@@ -1692,17 +1901,21 @@
     ctx.fillStyle = color; ctx.fillText(str, x, y);
     ctx.shadowBlur = 0;
   }
+  function rtxt(str, x, y, color, size) { txt(str, x - tw(str, size), y, color, size); }
   function fit(str, size, max) { if (tw(str, size) <= max) return str; while (str.length > 1 && tw(str + '…', size) > max) str = str.slice(0, -1); return str + '…'; }
   function wrap(str, size, max) { const out = []; let line = ''; for (const w of str.split(' ')) { const t = line ? line + ' ' + w : w; if (tw(t, size) > max && line) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out; }
-  // clickable areas, rebuilt every frame
+  // clickable areas, rebuilt every frame; later ones win
   let HITS = [];
   function button(label, x, y, w, fn, opt = {}) {
     const h = opt.h || 13, f = F().ui;
     ctx.fillStyle = opt.on ? T.on : opt.off ? T.bg : T.well; ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = opt.off ? T.rule : T.rule; ctx.fillRect(x, y + h - 0.5, w, 0.5);
+    ctx.fillStyle = T.rule; ctx.fillRect(x, y + h - 0.5, w, 0.5);
     txt(label, x + (w - tw(label, f)) / 2, y + (h - 8) / 2 + 0.5, opt.on ? T.onInk : opt.off ? T.muted : T.ink, f);
     if (!opt.off) HITS.push({ x, y, w, h, fn });
   }
+  const blocker = () => HITS.push({ x: 0, y: 0, w: 640, h: 400, fn: () => { } });
+  function head(label, x, y, w) { txt(label.toUpperCase(), x, y, T.head, F().head, { glow: 1 }); ctx.fillStyle = T.rule; ctx.fillRect(x, y + 9.5, w, 0.5); return y + 12; }
+  function bar(x, y, w, frac, col) { ctx.fillStyle = T.well; ctx.fillRect(x, y, w, 4); ctx.fillStyle = col; ctx.fillRect(x, y, w * Math.max(0, Math.min(1, frac)), 4); }
 
   // ---------------------------------------------------------------- minimap
   const MMW = 148, MMH = Math.round(TH * MMW / TW);
@@ -1721,7 +1934,6 @@
   const T = { bar: '#1d1c1a', barInk: '#ddd6c5', barKey: '#d9a35f', bg: '#2a2927', well: '#33322f', rule: '#4b4943', ink: '#e6dfcf', muted: '#a69f8c', head: '#d9a35f', on: '#d9a35f', onInk: '#1d1c1a', bad: '#d98a6f', good: '#a9c38a' };
   const TNAME = TD.names;
   const FORESTN = ['', 'pine forest', 'broadleaf woods', 'olive groves', 'palm groves', 'fen woods'];
-  const CLIMN = c => c <= 2 ? 'Cool' : c <= 5 ? 'Mild' : 'Warm';
   const MOODS = ['Welcoming', 'Friendly', 'Content', 'Indifferent', 'Wary', 'Alarmed'];
   function attitude(p) {
     if (p.f === PLAYER) return 'Under your Crown';
@@ -1737,8 +1949,15 @@
     if (p.f === 'free' || p.f === 'ranger' || p.f === 'monster') return [['hut', -6, -4], ['hut', 0, -3], ['fence', -5, 2]];
     return [['house', -6, -4], ['house', 0, -3]];
   }
-  const holdSprites = h => h.souls.length >= 7 ? [['house', -9, -4], ['house', 3, -5], ['house', -3, -7], ['house', -6, 0], ['house', 1, 0]] : h.souls.length >= 4 ? [['house', -8, -4], ['house', 2, -5], ['house', -3, 0]] : [['house', -6, -4], ['house', 0, -3], ['fence', -5, 2]];
+  function holdSprites(h) {
+    const n = h.souls.length, a = n >= 7 ? [['house', -9, -4], ['house', 3, -5], ['house', -3, -7], ['house', -6, 0], ['house', 1, 0]] : n >= 4 ? [['house', -8, -4], ['house', 2, -5], ['house', -3, 0]] : [['house', -6, -4], ['house', 0, -3]];
+    if (h.b.palisade >= 2) a.unshift(['tower', 4, -10]);
+    if (h.b.palisade) a.push(['fence', -9, 3], ['fence', 0, 3]); else if (n < 4) a.push(['fence', -5, 2]);
+    return a;
+  }
   function flag(g, x, y, f) { g.fillStyle = `rgb(${P.ink})`; g.fillRect(x, y, 1, 7); g.fillStyle = FACTION[f].c; g.fillRect(x + 1, y, 4, 3); }
+  const onMap = (sx, sy, m = 30) => sx > -m && sy > -m && sx < MAPW + m && sy < MAPH + m;
+  const sitePreview = () => S.sel && S.tile && !S.hover && !canFound(S.tile[0], S.tile[1]) ? S.tile : null;
 
   function frame() {
     HITS = [];
@@ -1746,15 +1965,23 @@
     // pixel layer: ground plus settlements and units, all at map resolution
     octx.clearRect(0, 0, MAPW, MAPH); octx.imageSmoothingEnabled = false;
     octx.drawImage(base, 0, 0);
+    // specials: a small gem in the tile's corner
+    const tx0 = Math.floor(S.vx / TS), ty0 = Math.floor(S.vy / TS);
+    for (let ty = ty0; ty <= ty0 + MAPH / TS + 1; ty++) for (let tx = tx0; tx <= tx0 + MAPW / TS + 1; tx++) {
+      const i = tIdx(tx, ty); if (i < 0 || !SPECIAL[i]) continue;
+      const sx = tx * TS - S.vx + 11, sy = ty * TS - S.vy + 2;
+      octx.fillStyle = 'rgba(28,24,20,0.45)'; octx.fillRect(sx + 1, sy + 2, 3, 2);
+      octx.fillStyle = SPCOL[SPECIAL[i].g]; octx.fillRect(sx + 2, sy, 1, 3); octx.fillRect(sx + 1, sy + 1, 3, 1);
+    }
     const vis = [];
     for (const p of PLACES) {
-      const sx = p.wx - S.vx, sy = p.wy - S.vy; if (sx < -30 || sy < -30 || sx > MAPW + 30 || sy > MAPH + 30) continue;
+      const sx = p.wx - S.vx, sy = p.wy - S.vy; if (!onMap(sx, sy)) continue;
       for (const [n, ox, oy] of settlementSprites(p)) octx.drawImage(sprite(n), sx + ox, sy + oy);
       flag(octx, sx - 10, sy - (p.big ? 15 : 11), p.f); vis.push([p.n, sx, sy, p.big]);
     }
     if (G.started) {
       for (const h of G.fh) {
-        const sx = h.tx * TS + 8 - S.vx, sy = h.ty * TS + 9 - S.vy; if (sx < -30 || sy < -30 || sx > MAPW + 30 || sy > MAPH + 30) continue;
+        const sx = h.tx * TS + 8 - S.vx, sy = h.ty * TS + 9 - S.vy; if (!onMap(sx, sy)) continue;
         for (const [n, ox, oy] of holdSprites(h)) octx.drawImage(sprite(n), sx + ox, sy + oy);
         flag(octx, sx - 10, sy - 11, PLAYER); vis.push([h.name + ' ' + h.souls.length, sx, sy, false]);
       }
@@ -1766,13 +1993,17 @@
           octx.fillStyle = fresh ? 'rgba(239,230,204,0.45)' : `rgb(${P.cream})`; octx.fillRect((b % TW) * TS + 7 - S.vx, Math.floor(b / TW) * TS + 7 - S.vy, 2, 2);
         }
       }
+      const drawn = new Set();
       for (const u of G.carts) {
-        const sx = u.tx * TS - S.vx + 2, sy = u.ty * TS - S.vy + 6; if (sx < -20 || sy < -20 || sx > MAPW + 10 || sy > MAPH + 10) continue;
+        const key = u.tx + ',' + u.ty, stack = drawn.has(key) ? 3 : 0; drawn.add(key);
+        const sx = u.tx * TS - S.vx + 2 + stack, sy = u.ty * TS - S.vy + 6 - stack; if (!onMap(sx, sy, 20)) continue;
         octx.drawImage(sprite('horse'), sx + 9, sy + 1); octx.drawImage(sprite('cart'), sx - 1, sy);
         flag(octx, sx, sy - 7, PLAYER);
         if (u === S.sel && S.blink) { octx.strokeStyle = `rgb(${P.cream})`; octx.lineWidth = 1; octx.strokeRect(u.tx * TS - S.vx + 0.5, u.ty * TS - S.vy + 0.5, 15, 15); }
       }
     }
+    const site = sitePreview();
+    if (site) { octx.strokeStyle = 'rgba(239,230,204,0.55)'; octx.lineWidth = 1; octx.setLineDash([2, 2]); octx.strokeRect((site[0] - 1) * TS - S.vx + 0.5, (site[1] - 1) * TS - S.vy + 0.5, 47, 47); octx.setLineDash([]); }
     if (S.tile && !S.hover) { const [tx, ty] = S.tile; octx.strokeStyle = 'rgba(239,230,204,0.45)'; octx.lineWidth = 1; octx.strokeRect(tx * TS - S.vx + 0.5, ty * TS - S.vy + 0.5, 15, 15); }
     ctx.drawImage(over, 0, MAPY * 2, MAPW * 2, MAPH * 2);
     // everything else in logical units, drawn at double resolution
@@ -1783,10 +2014,12 @@
       txt(n, Math.round(sx - w / 2), MAPY + sy + 5, `rgb(${P.cream})`, size, { halo: 'rgba(30,27,22,0.85)' });
     }
     if (S.card) drawCard(S.card);
-    if (G.started && S.open) drawHold(S.open);
-    if (G.started && !S.open && G.news.length && !S.newsSeen) drawNews();
+    if (G.started && !S.open && !S.market && G.news.length && !S.newsSeen) drawNews();
     ctx.restore();
     drawBar(); drawPanel();
+    if (G.started && S.open) { drawHold(S.open); if (S.choose) drawChooser(S.open); }
+    if (G.started && S.market) drawMarket(S.market);
+    if (S.raise) drawRaise();
     if (!G.started) drawStart();
   }
 
@@ -1796,12 +2029,13 @@
     for (const m of ['Company', 'View', 'Orders', 'Ledgers', 'Trade']) { txt(m[0], x, 3, T.barKey, f, { glow: 1 }); txt(m.slice(1), x + tw(m[0], f), 3, T.barInk, f); x += tw(m, f) + 14; }
     txt('Codex', 640 - tw('Codex', f) - 8, 3, T.barKey, f, { glow: 1 });
   }
-  function section(y, label) { txt(label.toUpperCase(), PANX + 6, y, T.head, F().head, { glow: 1 }); ctx.fillStyle = T.rule; ctx.fillRect(PANX + 6, y + F().line, 148, 0.5); return y + F().line + 3; }
+  function section(y, label) { return head(label, PANX + 6, y, 148); }
   function row(y, k, v, col) {
     const f = F().ui; txt(k, PANX + 6, y, T.muted, f);
     if (v != null) { const s = fit(String(v), f, 146 - tw(k, f) - 6); txt(s, PANX + 154 - tw(s, f), y, col || T.ink, f); }
     return y + F().line;
   }
+  const cargoStr = u => u.hold.length ? u.hold.map(c => `${c.n} ${short(c.g)}`).join(', ') : 'empty';
   function drawPanel() {
     ctx.fillStyle = T.bg; ctx.fillRect(PANX, MAPY, 160, MAPH); ctx.fillStyle = T.rule; ctx.fillRect(PANX, MAPY, 0.5, MAPH);
     const mx = PANX + 6, my = MAPY + 6, f = F().ui;
@@ -1824,39 +2058,61 @@
     y = row(y, d.month, `${d.year} Y.S.`); y = row(y, 'Season', d.season); y = row(y, 'Sea lanes', lanes ? 'Open' : 'Closed');
     y += 4; y = section(y, 'Your company');
     const souls = G.fh.reduce((a, h) => a + h.souls.length, 0);
-    y = row(y, 'Charter', FACTION[PLAYER].name); y = row(y, 'Purse', G.purse + ' gp'); y = row(y, "Crown's cut", '1 in 10');
+    y = row(y, 'Purse', G.purse + ' gp'); y = row(y, "Crown's cut", `${G.cut} in 100`);
     y = row(y, 'Freeholds', G.fh.length ? `${G.fh.length}, ${souls} souls` : 'None yet');
+    y = row(y, 'Renown', G.docks ? `${G.docks} waiting at ${POWERS[PLAYER]}` : `${G.renown} of ${G.renownNeed}`, G.docks ? T.on : null);
     y += 4;
+    const room = (n = 1) => y + n * F().line < MAPY + MAPH - 38;
+    const site = sitePreview();
     if (S.hover && !S.hover.souls) {
       const p = S.hover; y = section(y, fit(p.n, F().head, 148));
       y = row(y, fit(/^Ald /.test(p.n) && !/hill fort/i.test(p.t) ? 'Hill fort · ' + p.t : p.t, f, 148), null); y = row(y, 'Banner', FACTION[p.f].name); if (p.pop && p.pop !== '—') y = row(y, 'Souls', p.pop);
-      for (const l of wrap(attitude(p), f, 148)) { txt(l, PANX + 6, y, T.on, f); y += F().line; }
+      for (const l of wrap(p === capital() ? 'Your capital: carts that reach it may trade.' : attitude(p), f, 148)) { txt(l, PANX + 6, y, T.on, f); y += F().line; }
     } else if (S.hover && S.hover.souls) {
       const h = S.hover, pr = production(h); y = section(y, h.name);
       y = row(y, 'Souls', h.souls.length); y = row(y, 'Food', `${h.food} of 200`); y = row(y, 'Each month', (pr.food - pr.eat >= 0 ? '+' : '') + (pr.food - pr.eat), pr.food - pr.eat < 0 ? T.bad : T.good);
+      y = row(y, 'Raising', h.build ? projName(h.build) : 'nothing', h.build ? null : T.bad);
       txt('Click to open', PANX + 6, y, T.on, f); y += F().line;
+    } else if (site) {
+      const i = tIdx(site[0], site[1]); y = section(y, 'A freehold here');
+      const c = centreYield(i); y = row(y, 'Its own tile', Object.entries(c).map(([g, n]) => n + ' ' + short(g)).join(', '));
+      const best = ring(site[0], site[1]).filter(j => j !== i && !NATIVE.has(j) && isLandB(BASE[j])).map(j => { const yy = yields(j), g = Object.keys(yy).sort(foodFirst(yy))[0]; return g ? [g, yy[g]] : null; }).filter(Boolean);
+      const food = best.filter(b => FOODS.includes(b[0])).map(b => b[1]).sort((a, b) => b - a), goods = {};
+      for (const j of ring(site[0], site[1])) if (j !== i && !NATIVE.has(j) && isLandB(BASE[j])) { const yy = yields(j); for (const g in yy) if (!FOODS.includes(g)) goods[g] = Math.max(goods[g] || 0, yy[g]); }
+      y = row(y, 'Best farm land', food.length ? food.slice(0, 3).join(', ') + ' grain' : 'none', food.length ? null : T.bad);
+      const gl = Object.entries(goods).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g, n]) => n + ' ' + short(g)).join(', ');
+      for (const l of wrap('Also: ' + (gl || 'nothing'), f, 148)) { txt(l, PANX + 6, y, T.muted, f); y += F().line; }
+      const shore = coastal(site[0], site[1]), sp = ring(site[0], site[1]).map(j => SPECIAL[j]).filter(Boolean);
+      if (shore && room()) y = row(y, 'Shore', 'yes: a quay may fish');
+      if (sp.length && room()) y = row(y, 'Special', [...new Set(sp.map(s => s.n))].join(', '), T.on);
+      const nat = ring(site[0], site[1]).filter(j => NATIVE.has(j)).length;
+      if (nat && room()) y = row(y, 'Others’ land', `${nat} of 9 tiles`, T.bad);
+      if (room()) { txt('Drive there and press F to found.', PANX + 6, y, T.on, f); y += F().line; }
     } else if (S.sel) {
-      const u = S.sel; y = section(y, 'Cart of ' + POWERS[PLAYER]);
-      y = row(y, 'Souls', u.souls); y = row(y, 'Provisions', `${u.prov}, ${Math.floor(u.prov / u.souls)} months`); y = row(y, 'Moves', `${(Math.round(u.moves * 3) / 3).toFixed(1).replace('.0', '')} of ${u.max}`);
-      const why = canFound(u.tx, u.ty);
+      const u = S.sel; y = section(y, u.souls ? 'Cart of ' + POWERS[PLAYER] : 'Cart and carter');
+      y = row(y, 'Souls riding', `${u.souls} of ${RIDERS}`); y = row(y, 'Provisions', u.souls ? `${u.prov}, ${Math.floor(u.prov / u.souls)} months` : u.prov);
+      y = row(y, 'Holds', cargoStr(u)); y = row(y, 'Moves', `${(Math.round(u.moves * 3) / 3).toFixed(1).replace('.0', '')} of ${u.max}`);
+      const why = canFound(u.tx, u.ty) || (u.souls ? null : 'No souls aboard to found with.');
       button('Found a freehold here', PANX + 6, y + 2, 148, () => found(u), { off: !!why }); y += 17;
-      if (why) { txt(fit(why, f, 148), PANX + 6, y, T.bad, f); y += F().line; }
-      else { const c = centreYield(u.ty * TW + u.tx); txt(fit('Its own tile: ' + Object.entries(c).map(([g, n]) => n + ' ' + g).join(', '), f, 148), PANX + 6, y, T.muted, f); y += F().line; }
+      if (why) { for (const l of wrap(why, f, 148)) { txt(l, PANX + 6, y, T.bad, f); y += F().line; } }
+      if (atCapital(u) && y < MAPY + MAPH - 54) { button('Trade at the market', PANX + 6, y + 2, 148, () => { S.market = u; frame(); }); y += 17; }
+      const h = holdAt(u.tx, u.ty); if (h && y < MAPY + MAPH - 54) { button('Open ' + h.name, PANX + 6, y + 2, 148, () => { S.open = h; frame(); }); y += 17; }
+      if (room(2)) { for (const l of wrap('Click the map to drive; the number pad steps one tile.', f, 148)) { txt(l, PANX + 6, y, T.muted, f); y += F().line; } }
     }
-    if (S.tile && y < MAPY + MAPH - 80) {
+    if (S.tile && room(3)) {
       const [tx, ty] = S.tile, i = tIdx(tx, ty);
       if (i >= 0) {
         y += 4; y = section(y, 'Under the cursor');
         const b = BASE[i], g = isLandB(b);
         y = row(y, 'Ground', TNAME[b] + (g ? ', ' + (FEAT[i] === 2 ? (b === SALT ? 'buttes' : 'mountains') : FEAT[i] === 1 ? 'hills' : 'level') : ''));
-        const room = () => y < MAPY + MAPH - 46;
         if (g && room()) y = row(y, 'Growth', FK[i] ? FORESTN[FK[i]] : 'open');
-        if (g && room()) { const yy = yields(i); y = row(y, 'Yields', Object.entries(yy).map(([k, n]) => n + ' ' + k.split(' ')[0]).join(', ') || 'nothing'); }
+        if (room()) { const yy = isLandB(b) ? yields(i) : rawYields(i); y = row(y, g ? 'Yields' : 'With a quay', Object.entries(yy).map(([k, n]) => n + ' ' + short(k)).join(', ') || 'nothing'); }
+        if (SPECIAL[i] && room()) y = row(y, 'Special', `${SPECIAL[i].n}, x2 ${short(SPECIAL[i].g)}`, T.on);
         if (NATIVE.has(i) && room()) y = row(y, 'Worked by', NATIVE.get(i).n);
       }
     }
-    button('End the month', PANX + 6, MAPY + MAPH - 34, 148, endTurn, { on: true, h: 15 });
-    button('New game', PANX + 6, MAPY + MAPH - 16, 72, () => { if (confirm('Start a new game? This one is lost.')) { localStorage.removeItem(SAVE); G.started = false; S.open = null; S.sel = null; frame(); } }, { h: 11 });
+    button('End the month', PANX + 6, MAPY + MAPH - 34, 148, () => { endTurn(); }, { on: true, h: 15 });
+    button('New game', PANX + 6, MAPY + MAPH - 16, 72, () => { if (confirm('Start a new game? This one is lost.')) { localStorage.removeItem(SAVE); G.started = false; S.open = null; S.sel = null; S.market = null; frame(); } }, { h: 11 });
     button('Next cart', PANX + 82, MAPY + MAPH - 16, 72, () => { if (G.carts.length) { const u = G.carts[(G.carts.indexOf(S.sel) + 1) % G.carts.length]; S.sel = u; centreOn(u.tx, u.ty); } else say('No carts on the road.'); }, { h: 11 });
   }
   function drawCard(p) {
@@ -1878,30 +2134,34 @@
     HITS.push({ x, y, w, h, fn: () => { S.newsSeen = true; frame(); } });
   }
   function drawStart() {
-    const x = 120, y = 80, w = 400, h = 150; panelBox(x, y, w, h);
+    blocker();
+    const x = 120, y = 70, w = 400, h = 176; panelBox(x, y, w, h);
     txt('Freeholds', x + 12, y + 10, T.head, 14, { glow: 1 });
     const f = F().card; let yy = y + 30;
     for (const l of wrap('Choose the great power whose charter you carry. It is your Crown: your patron at first, and one day the power you rise against.', f, w - 24)) { txt(l, x + 12, yy, T.ink, f); yy += 11; }
     yy += 8;
-    const lean = { silt: 'Trade: prices move half as fast', azure: 'The sea: ships sail one tile further', caldwell: 'Building: carpenters make more works', margraeve: 'Arms: half again as strong in attack' };
+    const lean = { silt: 'Trade: prices move half as fast', azure: 'The sea: ships sail one tile further', caldwell: 'Building: carpenters make one more works', margraeve: 'Arms: half again as strong in attack' };
     for (const k of Object.keys(POWERS)) {
       button(FACTION[k].name, x + 12, yy, 150, () => { startAs(k); S.newsSeen = false; frame(); }, { h: 15 });
       txt(`${POWERS[k]}. ${lean[k]}`, x + 172, yy + 3.5, T.muted, f); yy += 21;
     }
-    txt('Milestone 1 of the design: found and grow. Leanings arrive later.', x + 12, y + h - 16, T.muted, f);
+    for (const l of wrap('Milestones 1 to 3 of the design: found, grow, build and trade. The sea, the independents, rivals and the revolution come later; Azure and Dusk’s leanings wait for them.', f, w - 24)) { txt(l, x + 12, yy + 2, T.muted, f); yy += 11; }
   }
 
-  // ---- the freehold screen: its nine tiles, its souls, its yard and its stores
+  // ---- the freehold screen: its nine tiles, its souls, its buildings, its stores, and any cart at the gate
+  const jobOf = (h, s) => { if (s.bld) return BLD[s.bld].worker; if (s.tile != null) { const r = soulYield(h, s); return r ? `${r[1]} ${short(s.good)}` : 'Idle'; } return 'Idle'; };
   function drawHold(h) {
-    const x = 14, y = MAPY + 8, w = 452, hh = 262; panelBox(x, y, w, hh);
-    const f = F().ui, pr = production(h), net = pr.food - pr.eat;
-    txt(h.name, x + 10, y + 6, T.ink, 12, { glow: 1 });
-    txt(`${h.souls.length} souls · founded ${gameDate(h.founded).month} ${gameDate(h.founded).year}`, x + 10 + tw(h.name, 12) + 8, y + 9, T.muted, f);
-    button('Close', x + w - 56, y + 6, 46, () => { S.open = null; S.pick = null; frame(); });
-    // the nine tiles, drawn from the map itself
-    const gx = x + 10, gy = y + 26, C = 46;
+    blocker();
+    const x = 6, y = MAPY + 4, w = 468, hh = 380; panelBox(x, y, w, hh);
+    const f = F().ui, pr = production(h), net = pr.food - pr.eat, gate = G.carts.filter(u => u.tx === h.tx && u.ty === h.ty);
+    const u = gate.length ? gate[(S.gate || 0) % gate.length] : null;
+    txt(h.name, x + 8, y + 5, T.ink, 12, { glow: 1 });
+    txt(`${h.souls.length} souls · founded ${gameDate(h.founded).month} ${gameDate(h.founded).year}`, x + 16 + tw(h.name, 12), y + 8, T.muted, f);
+    button('Close', x + w - 52, y + 5, 44, () => { S.open = null; S.pick = null; S.choose = false; frame(); });
+    // column A: the nine tiles, drawn from the map itself
+    const ax = x + 8, gy = y + 22, C = 44;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const tx = h.tx + dx, ty = h.ty + dy, i = tIdx(tx, ty), cx = gx + (dx + 1) * C, cy = gy + (dy + 1) * C;
+      const tx = h.tx + dx, ty = h.ty + dy, i = tIdx(tx, ty), cx = ax + (dx + 1) * C, cy = gy + (dy + 1) * C;
       const sx = tx * TS - S.vx, sy = ty * TS - S.vy;
       ctx.imageSmoothingEnabled = false;
       if (sx >= 0 && sy >= 0 && sx + 16 <= MAPW && sy + 16 <= MAPH) ctx.drawImage(over, sx, sy, 16, 16, cx, cy, C, C); else { ctx.fillStyle = T.well; ctx.fillRect(cx, cy, C, C); }
@@ -1909,66 +2169,194 @@
       if (i < 0) continue;
       const centre = dx === 0 && dy === 0, nat = NATIVE.get(i), other = workedBy(i, h), worker = h.souls.find(s => s.tile === i);
       let label = null, col = T.ink;
-      if (centre) label = Object.entries(centreYield(i)).map(([g, n]) => n + ' ' + g.split(' ')[0]).join(' ');
+      if (centre) label = Object.entries(centreYield(i)).map(([g, n]) => n + ' ' + short(g)).join(' ');
       else if (nat) { label = nat.n.split(' ')[0]; col = T.bad; }
       else if (other) { label = other.name; col = T.muted; }
-      else if (worker) label = soulYield(h, worker) ? soulYield(h, worker)[1] + ' ' + worker.good.split(' ')[0] : 'idle';
-      if (worker) { ctx.fillStyle = 'rgba(30,27,22,0.55)'; ctx.fillRect(cx + 2, cy + 2, 9, 11); ctx.drawImage(sprite('house'), cx + 4, cy + 4); }
+      else if (worker) label = jobOf(h, worker);
+      else if (!isLandB(BASE[i]) && !h.b.quay) { label = 'needs a quay'; col = T.muted; }
+      if (SPECIAL[i] && !nat) { ctx.fillStyle = SPCOL[SPECIAL[i].g]; ctx.fillRect(cx + C - 6, cy + 3, 3, 3); }
+      if (worker) { ctx.fillStyle = S.pick === worker ? T.on : 'rgba(30,27,22,0.55)'; ctx.fillRect(cx + 2, cy + 2, 9, 11); ctx.drawImage(sprite('house'), cx + 4, cy + 4); }
       if (label) { const lines = wrap(label, 7, C - 4); let ly = cy + C - 2 - lines.length * 8; for (const l of lines) { txt(l, cx + 2, ly, col, 7, { halo: 'rgba(30,27,22,0.9)' }); ly += 8; } }
       HITS.push({ x: cx, y: cy, w: C, h: C, fn: () => clickTile(h, i, centre, nat, other, worker) });
     }
-    let ly = gy + 3 * C + 8;
-    txt('Pick a soul on the right, then a tile or the yard.', gx, ly, T.muted, f); ly += 10;
-    txt('Click a worked tile again to change what it yields.', gx, ly, T.muted, f); ly += 16;
-    // food and growth
-    txt('FOOD', gx, ly, T.head, F().head, { glow: 1 }); ly += 11;
-    txt(`Grown ${pr.food}, eaten ${pr.eat}: ${net >= 0 ? '+' : ''}${net} a month`, gx, ly, net < 0 ? T.bad : T.ink, f); ly += 10;
-    ctx.fillStyle = T.well; ctx.fillRect(gx, ly, 138, 5); ctx.fillStyle = net < 0 ? T.bad : T.good; ctx.fillRect(gx, ly, 138 * Math.min(1, h.food / 200), 5); ly += 8;
-    txt(net > 0 ? `${h.food} of 200: a new soul in ${Math.ceil((200 - h.food) / net)} months` : net < 0 ? `${h.food} in store: hunger in ${Math.floor(h.food / -net) + 1} months` : `${h.food} of 200, not growing`, gx, ly, T.muted, f);
-    // the souls
-    const rx = x + 166; let ry = gy;
-    txt('SOULS', rx, ry, T.head, F().head, { glow: 1 }); ry += 12;
+    let ay = gy + 3 * C + 6;
+    ay = head('Food', ax, ay, 132);
+    txt(`Grown ${pr.food}, eaten ${pr.eat}: ${net >= 0 ? '+' : ''}${net}`, ax, ay, net < 0 ? T.bad : T.ink, f); ay += 10;
+    bar(ax, ay, 132, h.food / 200, net < 0 ? T.bad : T.good); ay += 6;
+    txt(net > 0 ? `${h.food} of 200: a soul in ${Math.ceil((200 - h.food) / net)} months` : net < 0 ? `${h.food}: hunger in ${Math.floor(h.food / -net) + 1} months` : `${h.food} of 200, not growing`, ax, ay, T.muted, f); ay += 14;
+    const c = cause(h), m = pr.mod;
+    ay = head('The cause', ax, ay, 132);
+    const loyal = Math.round(h.souls.length * (100 - c) / 100), up = c >= 100 ? 2 : c >= 50 ? 1 : 0, down = loyal > 10 ? 2 : loyal > 6 ? 1 : 0;
+    txt(`${c}% of souls`, ax, ay, T.ink, f); rtxt(up || down ? [up ? `+${up} cause` : '', down ? `−${down}, ${loyal} loyal` : ''].filter(Boolean).join(', ') : 'no effect yet', ax + 132, ay, m > 0 ? T.good : m < 0 ? T.bad : up ? T.ink : T.muted, f); ay += 10;
+    bar(ax, ay, 132, c / 100, T.on); ay += 6;
+    txt(`${h.accord} Accord, +${pr.out.Accord || 0} a month`, ax, ay, T.muted, f); ay += 14;
+    // the gate
+    ay = head('At the gate', ax, ay, 132);
+    if (gate.length > 1) { const s = `cart ${(S.gate || 0) % gate.length + 1} of ${gate.length}`; HITS.push({ x: ax + 70, y: ay - 13, w: 62, h: 11, fn: () => { S.gate = (S.gate || 0) + 1; frame(); } }); rtxt(s, ax + 132, ay - 12, T.on, f); }
+    if (!u) { for (const l of wrap('No cart here. A cart that drives to the freehold loads and unloads at its gate.', f, 132)) { txt(l, ax, ay, T.muted, f); ay += 10; } }
+    else {
+      for (let n = 0; n < HOLDS; n++) {
+        const cg = u.hold[n]; ctx.fillStyle = T.well; ctx.fillRect(ax, ay - 1, 132, 11);
+        txt(`Hold ${n + 1}`, ax + 2, ay, T.muted, f); rtxt(cg ? `${cg.n} ${gname(cg.g)}` : 'empty', ax + 130, ay, cg ? T.ink : T.muted, f);
+        if (cg) HITS.push({ x: ax, y: ay - 1, w: 132, h: 11, fn: () => unload(u, h, n) });
+        ay += 12;
+      }
+      txt(`Souls riding: ${u.souls} of ${RIDERS}`, ax, ay, T.ink, f); rtxt(`${u.prov} bread`, ax + 132, ay, T.muted, f); ay += 11;
+      button('Board', ax, ay, 42, () => board(h, u)); button('Alight', ax + 45, ay, 42, () => alight(h, u), { off: !u.souls }); button('+10 bread', ax + 90, ay, 42, () => { if (h.food < 10) return say('Not enough food in store.'); h.food -= 10; u.prov += 10; save(); frame(); });
+      ay += 16; txt('Click a hold to unload, a store to load.', ax, ay, T.muted, f);
+    }
+    // column B: the souls, then the buildings they work in
+    const bx = x + 152, bw = 150; let by = head('Souls', bx, gy, bw);
     h.souls.forEach((s, n) => {
-      const r = soulYield(h, s), job = s.bld ? BUILD[s.bld].name : s.tile != null ? (r ? `${r[1]} ${s.good}` : 'idle on a tile') : 'idle';
-      const on = S.pick === s;
-      ctx.fillStyle = on ? T.on : n % 2 ? T.bg : T.well; ctx.fillRect(rx, ry - 1, 130, 11);
-      txt(`${n + 1}. ${s.kind}`, rx + 3, ry, on ? T.onInk : T.ink, f); txt(fit(job, f, 60), rx + 127 - Math.min(60, tw(job, f)), ry, on ? T.onInk : T.muted, f);
-      HITS.push({ x: rx, y: ry - 1, w: 130, h: 11, fn: () => { S.pick = S.pick === s ? null : s; frame(); } });
-      ry += 11;
+      const cx = bx + (n % 2) * 76, cy = by + Math.floor(n / 2) * 11, on = S.pick === s;
+      ctx.fillStyle = on ? T.on : T.well; ctx.fillRect(cx, cy - 1, 74, 10);
+      txt(fit(`${n + 1}. ${jobOf(h, s)}`, f, 70), cx + 2, cy, on ? T.onInk : T.ink, f);
+      HITS.push({ x: cx, y: cy - 1, w: 74, h: 10, fn: () => { S.pick = S.pick === s ? null : s; frame(); } });
     });
-    // the yard
-    ry += 8; txt('BUILDINGS', rx, ry, T.head, F().head, { glow: 1 }); ry += 12;
-    for (const k in BUILD) {
-      const B = BUILD[k], n = h.souls.filter(s => s.bld === k).length, made = pr.out[B.to] || 0;
-      ctx.fillStyle = T.well; ctx.fillRect(rx, ry - 1, 130, 22);
-      txt(B.name, rx + 3, ry + 1, T.ink, f); txt(`${n} of ${B.slots}`, rx + 127 - tw(`${n} of ${B.slots}`, f), ry + 1, T.muted, f);
-      txt(`${B.from} into ${B.to}: ${made} a month`, rx + 3, ry + 11, T.muted, f);
-      HITS.push({ x: rx, y: ry - 1, w: 130, h: 22, fn: () => { const s = S.pick; if (!s) return say('Pick a soul first.'); if (n >= B.slots && s.bld !== k) return say('The yard is full.'); s.bld = k; s.tile = null; s.good = null; S.pick = null; save(); frame(); } });
-      ry += 26;
+    by += Math.ceil(h.souls.length / 2) * 11 + 2;
+    txt(S.pick ? 'Now click a tile or a building.' : 'Pick a soul, then a tile or a building.', bx, by, S.pick ? T.on : T.muted, f); by += 14;
+    by = head('Buildings', bx, by, bw);
+    for (const k of BORDER) {
+      const B = BLD[k], lv = h.b[k] || 0; if (!lv || !B.job) continue;
+      const n = h.souls.filter(s => s.bld === k).length, made = pr.made[k] || 0;
+      ctx.fillStyle = T.well; ctx.fillRect(bx, by - 1, bw, 19);
+      txt(fit(lvName(k, lv), f, 92), bx + 2, by, T.ink, f);
+      for (let j = 0; j < SLOTS; j++) { ctx.fillStyle = j < n ? T.on : T.rule; ctx.fillRect(bx + 100 + j * 6, by + 2, 4, 5); }
+      rtxt(`+${made}`, bx + bw - 2, by, made ? T.good : T.muted, f);
+      txt(fit(`${B.job.from ? B.job.from.map(short).join(B.job.both ? '+' : '/') + ' into ' : ''}${short(B.job.to)}${B.free ? `, ${B.free[lv]} free` : ''}`, f, bw - 4), bx + 2, by + 9, T.muted, f);
+      HITS.push({ x: bx, y: by - 1, w: bw, h: 19, fn: () => toBuilding(h, k) });
+      by += 20;
     }
-    txt('Moot hall, shrine: later milestones.', rx, ry, T.muted, f);
-    // the stores
-    const sx = x + 308; let sy = gy;
-    txt('STORES', sx, sy, T.head, F().head, { glow: 1 }); sy += 12;
-    const goods = new Set([...Object.keys(h.store), ...Object.keys(pr.out)].filter(g => !FOODS.includes(g)));
-    if (!goods.size) { txt('Nothing yet.', sx, sy, T.muted, f); sy += 10; }
+    const others = BORDER.filter(k => h.b[k] && !BLD[k].job).map(k => k === 'store' ? `${lvName(k, h.b[k])} (${capOf(h)})` : lvName(k, h.b[k]));
+    for (const l of wrap('Also: ' + others.join(', ') + '.', f, bw)) { txt(l, bx, by, T.muted, f); by += 10; }
+    // column C: the stores, then what is being raised
+    const cx = x + 314, cw = 146; let cy = head('Stores', cx, gy, cw);
+    const goods = [...new Set([...Object.keys(h.store), ...Object.keys(pr.out)])].filter(g => !FOODS.includes(g) && g !== 'Accord' && g !== 'Renown');
+    goods.sort((a, b) => (a === 'Works') - (b === 'Works') || (a < b ? -1 : 1));
+    if (!goods.length) { txt('Nothing yet.', cx, cy, T.muted, f); cy += 10; }
+    const cap = capOf(h);
     for (const g of goods) {
-      const have = h.store[g] || 0, d = (pr.out[g] || 0) - (pr.use[g] || 0);
-      txt(fit(g, f, 80), sx, sy, T.ink, f); const v = `${have}${d ? (d > 0 ? ' +' : ' ') + d : ''}`; txt(v, sx + 134 - tw(v, f), sy, d < 0 ? T.bad : T.muted, f); sy += 10;
+      if (cy > y + 262) { txt('…', cx, cy, T.muted, f); cy += 10; break; }
+      const have = h.store[g] || 0, d = (pr.out[g] || 0) - (pr.use[g] || 0), full = g !== 'Works' && have + d > cap;
+      if (u && have && g !== 'Works') { ctx.fillStyle = T.well; ctx.fillRect(cx, cy - 1, cw, 10); HITS.push({ x: cx, y: cy - 1, w: cw, h: 10, fn: () => load(u, h, g) }); }
+      txt(fit(gname(g), f, 84), cx + 1, cy, T.ink, f); const v = `${have}${d ? (d > 0 ? ' +' : ' ') + d : ''}`; rtxt(v, cx + cw - 1, cy, full ? T.bad : d < 0 ? T.bad : T.muted, f); cy += 10;
     }
-    sy += 6; for (const l of wrap('The storehouse keeps 100 of each good; more spoils. Works build carts and buildings in the next milestones.', f, 134)) { txt(l, sx, sy, T.muted, f); sy += 10; }
+    if (cy < y + 262) { cy += 2; for (const l of wrap(`The storehouse keeps ${cap} of each; more spoils. Works keep.`, f, cw)) { txt(l, cx, cy, T.muted, f); cy += 10; } }
+    let ry = head('Raising', cx, y + 280, cw);
+    if (h.build) {
+      const c2 = costOf(h, h.build), wk = h.store.Works || 0, br = h.store.Bronze || 0, rate = pr.out.Works || 0;
+      txt(projName(h.build), cx, ry, T.ink, 10, { glow: 1 }); ry += 12;
+      bar(cx, ry, cw, c2.works ? wk / c2.works : 1, T.on); ry += 6;
+      txt(`Works ${Math.min(wk, c2.works)} of ${c2.works}`, cx, ry, T.ink, f); rtxt(wk >= c2.works ? 'ready' : rate ? `${Math.ceil((c2.works - wk) / rate)} months` : 'no carpenters', cx + cw, ry, wk >= c2.works ? T.good : rate ? T.muted : T.bad, f); ry += 10;
+      if (c2.bronze) { txt(`Bronze ${Math.min(br, c2.bronze)} of ${c2.bronze}`, cx, ry, br >= c2.bronze ? T.ink : T.bad, f); ry += 10; }
+      button('Change', cx, ry + 2, 60, () => { S.choose = true; frame(); }); const hp = hurryPrice(h);
+      button(`Pay ${hp} gp`, cx + 64, ry + 2, cw - 64, () => hurry(h), { off: hp > G.purse });
+    } else {
+      for (const l of wrap('Nothing. Works pile up in the store until you choose.', f, cw)) { txt(l, cx, ry, T.muted, f); ry += 10; }
+      button('Choose what to raise', cx, ry + 4, cw, () => { S.choose = true; frame(); }, { on: true });
+    }
+  }
+  function toBuilding(h, k) {
+    const s = S.pick; if (!s) return say(BLD[k].note);
+    const n = h.souls.filter(x => x.bld === k).length;
+    if (n >= SLOTS && s.bld !== k) return say(`The ${lvName(k, h.b[k]).toLowerCase()} has room for ${SLOTS}.`);
+    s.bld = k; s.tile = null; s.good = null; S.pick = null; save(); frame();
+  }
+  function board(h, u) {
+    const s = S.pick; if (!s) return say('Pick the soul who is to board.');
+    if (u.souls >= RIDERS) return say(`A cart carries ${RIDERS} souls.`);
+    if (h.souls.length <= 1) return say('Someone must stay to keep the freehold.');
+    h.souls.splice(h.souls.indexOf(s), 1); u.souls++; S.pick = null; save(); frame();
+  }
+  function alight(h, u) { if (!u.souls) return; u.souls--; newSoul(h); save(); frame(); }
+  function drawChooser(h) {
+    blocker();
+    const opts = BORDER.filter(k => nextLevel(h, k)).map(k => ({ k, lv: nextLevel(h, k) }));
+    opts.push({ k: 'cart' });
+    const x = 120, w = 240, rh = 12, hh = 40 + (opts.length + 1) * rh, y = MAPY + 30; panelBox(x, y, w, hh);
+    const f = F().ui; txt('What shall the freehold raise?', x + 8, y + 6, T.head, 10, { glow: 1 });
+    txt('works', x + 168, y + 20, T.muted, f); txt('bronze', x + 200, y + 20, T.muted, f);
+    let yy = y + 30;
+    for (const p of opts) {
+      const why = p.k === 'cart' ? null : whyNot(h, p.k), c = costOf(h, p), cur = h.build && h.build.k === p.k;
+      ctx.fillStyle = cur ? T.on : T.well; ctx.fillRect(x + 6, yy - 1, w - 12, rh - 1);
+      const ink = cur ? T.onInk : why ? T.muted : T.ink;
+      txt(projName(p), x + 9, yy, ink, f);
+      if (why) txt(why, x + 92, yy, cur ? T.onInk : T.bad, f);
+      rtxt(String(c.works), x + 190, yy, ink, f); rtxt(c.bronze ? String(c.bronze) : '–', x + 226, yy, ink, f);
+      const note = p.k === 'cart' ? 'A cart and a hired carter: hauls goods and carries souls to found new freeholds.' : BLD[p.k].note;
+      HITS.push({ x: x + 6, y: yy - 1, w: w - 12, h: rh - 1, fn: why ? () => say(`${why}. ${note}`) : () => { h.build = p.k === 'cart' ? { k: 'cart' } : { k: p.k, lv: p.lv }; S.choose = false; say(note); save(); frame(); } });
+      yy += rh;
+    }
+    button('Nothing for now', x + 6, yy + 2, 110, () => { h.build = null; S.choose = false; save(); frame(); });
+    button('Back', x + w - 66, yy + 2, 60, () => { S.choose = false; frame(); });
   }
   function clickTile(h, i, centre, nat, other, worker) {
     if (centre) return say('The freehold’s own tile works itself.');
     if (nat) return say(`${nat.n} works this land. Buying it comes with the independents.`);
     if (other) return say(`${other.name} works this tile.`);
-    const y = yields(i), goods = Object.keys(y);
-    if (!goods.length) return say('Nothing can be had from this tile yet.');
+    const y = yields(i, h), goods = Object.keys(y);
+    if (!goods.length) return say(!isLandB(BASE[i]) ? 'Fishing needs a quay.' : 'Nothing can be had from this tile.');
     const s = S.pick;
-    if (s) { if (worker && worker !== s) { worker.tile = null; worker.good = null; } s.tile = i; s.bld = null; s.good = goods.sort((a, b) => (FOODS.includes(b) * 10 + y[b]) - (FOODS.includes(a) * 10 + y[a]))[0]; S.pick = null; }
+    if (s) { if (worker && worker !== s) { worker.tile = null; worker.good = null; } s.tile = i; s.bld = null; s.good = goods.sort(foodFirst(y))[0]; S.pick = null; }
     else if (worker) worker.good = goods[(goods.indexOf(worker.good) + 1) % goods.length];
     else return say('Pick a soul first.');
     save(); frame();
+  }
+
+  // ---- the market screen
+  function drawMarket(u) {
+    blocker();
+    const x = 6, y = MAPY + 4, w = 468, hh = 380; panelBox(x, y, w, hh);
+    const f = F().ui;
+    txt(`The market at ${POWERS[PLAYER]}`, x + 8, y + 5, T.ink, 12, { glow: 1 });
+    txt(`${gameDate().month} ${gameDate().year} · the Crown takes ${G.cut} in 100 of every sale`, x + 16 + tw(`The market at ${POWERS[PLAYER]}`, 12), y + 8, T.muted, f);
+    button('Close', x + w - 52, y + 5, 44, () => { S.market = null; frame(); });
+    if (!EX.ok) { let yy = y + 40; for (const l of wrap(EX.err || 'Reading the Exchange…', F().card, 300)) { txt(l, x + 12, yy, T.ink, F().card); yy += 11; } return; }
+    // the board of prices
+    const lx = x + 8; let ly = y + 24;
+    txt('GOOD', lx, ly, T.head, f); rtxt('SELL', lx + 132, ly, T.head, f); rtxt('BUY', lx + 162, ly, T.head, f); rtxt('IN CART', lx + 206, ly, T.head, f); ly += 11;
+    for (const g of EX.names) {
+      const ix = u.hold.findIndex(c => c.g === g), have = ix >= 0 ? u.hold[ix].n : 0, emb = G.embargo[g];
+      ctx.fillStyle = EX.names.indexOf(g) % 2 ? T.bg : T.well; ctx.fillRect(lx - 2, ly - 1, 300, 15);
+      txt(gname(g), lx, ly + 2, emb ? T.muted : T.ink, f);
+      const dr = drift(g), arrow = dr < 0.97 ? ' v' : dr > 1.03 ? ' ^' : '';
+      rtxt(emb ? 'embargo' : sellPrice(g) + arrow, lx + 132, ly + 2, emb ? T.bad : dr < 0.97 ? T.bad : T.ink, f); rtxt(emb ? '' : String(buyPrice(g)), lx + 162, ly + 2, T.muted, f);
+      rtxt(have ? String(have) : '', lx + 206, ly + 2, T.ink, f);
+      if (!emb) { button('Sell', lx + 214, ly, 38, () => sell(u, ix), { off: !have, h: 13 }); button('Buy', lx + 256, ly, 38, () => buy(u, g), { off: !cartSpace(u, g) || G.purse < buyPrice(g), h: 13 }); }
+      ly += 15;
+    }
+    txt('Prices in gp a unit, from the Exchange. Selling drags a price down; it recovers month by month.', lx, ly + 2, T.muted, f);
+    // the cart, the purse, people and carts
+    const rx = x + 318, rw = 142; let ry = head('Your cart', rx, y + 24, rw);
+    ry = kv(rx, ry, rw, 'Purse', G.purse + ' gp', T.on);
+    for (let n = 0; n < HOLDS; n++) ry = kv(rx, ry, rw, `Hold ${n + 1}`, u.hold[n] ? `${u.hold[n].n} ${short(u.hold[n].g)}` : 'empty');
+    ry = kv(rx, ry, rw, 'Souls riding', `${u.souls} of ${RIDERS}`); ry = kv(rx, ry, rw, 'Bread', String(u.prov));
+    button('Buy 20 bread: 20 gp', rx, ry + 2, rw, () => { if (G.purse < 20) return say('The purse is too light.'); G.purse -= 20; u.prov += 20; save(); frame(); }, { off: G.purse < 20 }); ry += 22;
+    ry = head('Settlers', rx, ry, rw);
+    for (const l of wrap((G.docks ? `${G.docks} drawn by your Renown wait here, free to take.` : `None waiting. Renown ${G.renown} of ${G.renownNeed} brings the next.`) + ' Each brings ten bread.', f, rw)) { txt(l, rx, ry, T.muted, f); ry += 10; }
+    button('Take one aboard', rx, ry + 2, rw, () => { if (u.souls >= RIDERS) return say(`A cart carries ${RIDERS} souls.`); G.docks--; u.souls++; u.prov += 10; u.hungry = false; save(); frame(); }, { off: !G.docks || u.souls >= RIDERS }); ry += 17;
+    button(`Engage one: ${settlerPrice()} gp`, rx, ry, rw, () => { if (u.souls >= RIDERS) return say(`A cart carries ${RIDERS} souls.`); const p = settlerPrice(); if (G.purse < p) return say('The purse is too light.'); G.purse -= p; G.engaged++; u.souls++; u.prov += 10; u.hungry = false; save(); frame(); }, { off: u.souls >= RIDERS || G.purse < settlerPrice() }); ry += 20;
+    ry = head('Carts', rx, ry, rw);
+    button('Buy a cart: 200 gp', rx, ry, rw, () => { if (G.purse < 200) return say('The purse is too light.'); G.purse -= 200; G.carts.push(newCart(u.tx, u.ty, 0, 0)); say('A new cart and its carter stand ready in the square.'); save(); frame(); }, { off: G.purse < 200 }); ry += 15;
+    const here = G.carts.filter(c => c.tx === u.tx && c.ty === u.ty);
+    if (here.length > 1) { button(`Next cart here (${here.indexOf(u) + 1} of ${here.length})`, rx, ry, rw, () => { S.market = here[(here.indexOf(u) + 1) % here.length]; S.sel = S.market; frame(); }); ry += 15; }
+    const emb = Object.keys(G.embargo);
+    if (emb.length) {
+      ry += 4; ry = head('Embargoes', rx, ry, rw);
+      for (const g of emb) { button(`Lift ${short(g)}: ${G.embargo[g]} gp`, rx, ry, rw, () => { if (G.purse < G.embargo[g]) return say('The purse is too light.'); G.purse -= G.embargo[g]; delete G.embargo[g]; say(`The arrears are paid; the Crown takes ${gname(g)} again.`); save(); frame(); }, { off: G.purse < G.embargo[g] }); ry += 15; }
+    }
+  }
+  function kv(x, y, w, k, v, col) { const f = F().ui; txt(k, x, y, T.muted, f); rtxt(v, x + w, y, col || T.ink, f); return y + 10; }
+  function drawRaise() {
+    blocker();
+    const r = S.raise, x = 110, w = 260, f = F().card;
+    const lines = wrap(`A letter under the Brine Alcazar’s seal: in view of the company’s prosperity, the Crown’s cut rises by ${r.by}, to ${G.cut + r.by} in every hundred. Refuse, and your freeholders will make their feelings known with the ${gname(r.g)}; the Crown will take no more of it until the arrears are paid.`, f, w - 16);
+    const hh = 52 + lines.length * 11, y = MAPY + 60; panelBox(x, y, w, hh);
+    txt('The Crown writes', x + 8, y + 6, T.head, 10, { glow: 1 });
+    let yy = y + 22; for (const l of lines) { txt(l, x + 8, yy, T.ink, f); yy += 11; }
+    button('Pay the higher cut', x + 8, yy + 6, 118, () => answerRaise(true), { on: true });
+    button('Refuse', x + w - 126, yy + 6, 118, () => answerRaise(false));
   }
 
   // ---------------------------------------------------------------- input
@@ -1981,10 +2369,21 @@
     if (G.started) for (const h of G.fh) { const d = Math.hypot(h.tx * TS + 8 - S.vx - cx, h.ty * TS + 9 - S.vy + MAPY - cy); if (d < bd) { bd = d; best = h; } }
     return best;
   }
+  const modal = () => S.open || S.market || S.raise;
+  function arrive(u) { // a cart that ends its road at a freehold or the capital opens it
+    if (u.path.length) return;
+    const h = holdAt(u.tx, u.ty); if (h) { S.open = h; S.gate = G.carts.filter(c => c.tx === h.tx && c.ty === h.ty).indexOf(u); }
+    else if (atCapital(u)) S.market = u;
+  }
+  function drive(u, path) {
+    u.path = path; advance(u);
+    if (u.path.length) say('On the road: the cart goes on next month.'); else arrive(u);
+    save(); frame();
+  }
   scr.addEventListener('pointerdown', e => {
     const [cx, cy] = toL(e);
     for (let n = HITS.length - 1; n >= 0; n--) { const b = HITS[n]; if (cx >= b.x && cx < b.x + b.w && cy >= b.y && cy < b.y + b.h) { b.fn(); return; } }
-    if (!G.started || S.open) return;
+    if (!G.started || modal()) return;
     if (cx >= PANX) {
       const mx = PANX + 6, my = MAPY + 6;
       if (cx >= mx && cx < mx + MMW && cy >= my && cy < my + MMH) { S.vx = (cx - mx) * WW / MMW - MAPW / 2; S.vy = (cy - my) * WH / MMH - MAPH / 2; clampView(); dirty = true; }
@@ -1997,37 +2396,46 @@
   scr.addEventListener('pointermove', e => {
     const [cx, cy] = toL(e);
     if (drag) { const dx = cx - drag.x, dy = cy - drag.y; if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true; S.vx = drag.vx - dx; S.vy = drag.vy - dy; clampView(); dirty = true; return; }
-    if (cx < PANX && cy >= MAPY && !S.open) { S.hover = pick(cx, cy); S.tile = [Math.floor((cx + S.vx) / TS), Math.floor((cy - MAPY + S.vy) / TS)]; } else { S.hover = null; S.tile = null; }
+    if (cx < PANX && cy >= MAPY && !modal()) { S.hover = pick(cx, cy); S.tile = [Math.floor((cx + S.vx) / TS), Math.floor((cy - MAPY + S.vy) / TS)]; } else { S.hover = null; S.tile = null; }
     frame();
   });
   scr.addEventListener('pointerup', e => {
     if (!drag) return; const [cx, cy] = toL(e);
     if (!drag.moved) {
       const p = pick(cx, cy), tx = Math.floor((cx + S.vx) / TS), ty = Math.floor((cy - MAPY + S.vy) / TS);
-      const cart = G.carts.find(u => u.tx === tx && u.ty === ty);
-      if (cart) S.sel = cart;
-      else if (p && p.souls) { S.open = p; S.pick = null; centreOn(p.tx, p.ty); }
-      else if (S.sel && tIdx(tx, ty) >= 0) {
+      const cart = G.carts.find(u => u.tx === tx && u.ty === ty), h = holdAt(tx, ty) || (p && p.souls ? p : null);
+      if (h) { S.open = h; S.pick = null; if (cart) { S.sel = cart; S.gate = 0; } centreOn(h.tx, h.ty); }
+      else if (cart && cart !== S.sel) S.sel = cart;
+      else if (cart && atCapital(cart)) S.market = cart;
+      else if (S.sel && tIdx(tx, ty) >= 0 && !(tx === S.sel.tx && ty === S.sel.ty)) {
         const u = S.sel, path = findPath(u.ty * TW + u.tx, ty * TW + tx);
-        if (path === null) say('The cart cannot get there: no way over water or mountains.');
-        else { u.path = path; advance(u); if (u.path.length) say('On the road: the cart goes on next month.'); save(); }
+        if (path === null) say('The cart cannot get there: no way over water or mountains.'); else drive(u, path);
       }
       else if (p) S.card = p;
     }
     drag = null; scr.style.cursor = 'grab'; frame();
   });
   scr.addEventListener('pointerleave', () => { if (!drag) { S.hover = null; S.tile = null; frame(); } });
+  const PAD = { 8: 0, 9: 1, 6: 2, 3: 3, 2: 4, 1: 5, 4: 6, 7: 7 };
   window.addEventListener('keydown', e => {
     const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (k) { S.vx += k[0] * 32; S.vy += k[1] * 32; clampView(); dirty = true; e.preventDefault(); return; }
     if (!G.started) return;
-    if (e.key === 'Escape') { S.open = null; S.pick = null; S.card = null; S.newsSeen = true; frame(); }
-    if (e.key === 'Enter' && !S.open) { endTurn(); S.newsSeen = false; frame(); }
-    if ((e.key === 'f' || e.key === 'F') && S.sel && !S.open) found(S.sel);
-    if (e.key === ' ' && S.sel && !S.open) { advance(S.sel); save(); frame(); e.preventDefault(); }
+    if (e.key === 'Escape') { if (S.raise) return; if (S.choose) S.choose = false; else if (S.market) S.market = null; else if (S.open) { S.open = null; S.pick = null; } else { S.card = null; S.newsSeen = true; } frame(); return; }
+    if (modal()) return;
+    if (e.key === 'Enter') { endTurn(); return; }
+    const u = S.sel; if (!u) return;
+    if (e.key === 'f' || e.key === 'F') found(u);
+    if (e.key === ' ') { advance(u); arrive(u); save(); frame(); e.preventDefault(); }
+    if (e.key in PAD) { // the number pad steps one tile, as the old games did
+      const d = PAD[e.key], a = u.ty * TW + u.tx, c = stepCost(a, d);
+      if (!isFinite(c)) return say('The cart cannot go that way.');
+      if (u.moves <= 1e-6) return say('The cart has used its moves this month.');
+      drive(u, [[tIdx(u.tx + D8[d][0], u.ty + D8[d][1]), d]]); centreOn(u.tx, u.ty); e.preventDefault();
+    }
   });
   function fitCanvas() {
-    const aw = window.innerWidth - 8, ah = window.innerHeight - 80; let s = Math.min(aw / 1280, ah / 800, 1.5); s = Math.max(s, 0.25);
+    const aw = Math.min(window.innerWidth, document.documentElement.clientWidth || 1e9) - 8, ah = window.innerHeight - 80; let s = Math.min(aw / 1280, ah / 800, 1.5); s = Math.max(s, 0.25);
     scr.style.width = Math.round(1280 * s) + 'px'; scr.style.height = Math.round(800 * s) + 'px';
   }
   window.addEventListener('resize', fitCanvas);
@@ -2036,11 +2444,11 @@
 
   const cal = byName['Caldwell']; S.vx = cal.wx - 300; S.vy = cal.wy - 200; clampView();
   Promise.all([document.fonts.load("10px 'VT323'")]).then(() => {
-    if (load()) { S.sel = G.carts[0] || null; S.newsSeen = false; const at = S.sel || G.fh[0]; if (at) centreOn(at.tx, at.ty); }
+    if (load_()) { S.sel = G.carts[0] || null; S.newsSeen = false; const at = S.sel || G.fh[0]; if (at) centreOn(at.tx, at.ty); }
     fitCanvas(); loop(); window.__ready = true;
   });
-  window.__S = S; window.__G = G; window.__go = (x, y) => { S.vx = x; S.vy = y; clampView(); dirty = true; };
-  window.__api = { canFound, centreYield, startAs, endTurn, found: () => S.sel && found(S.sel), findPath, advance, production, frame, centreOn };
+  window.__S = S; window.__G = G; window.__EX = EX; window.__go = (x, y) => { S.vx = x; S.vy = y; clampView(); dirty = true; };
+  window.__api = { canFound, centreYield, startAs, endTurn, found: () => S.sel && found(S.sel), findPath, advance, production, frame, centreOn, drive, sell, buy, load, unload, board, alight, hurry, complete, yields, SPECIAL, BLD, exPrice, sellPrice, buyPrice, capital, newCart, cause, modOf, whyNot, answerRaise, cartSpace };
   })();
   </script>
 </body>

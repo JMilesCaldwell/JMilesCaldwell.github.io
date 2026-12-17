@@ -72,7 +72,7 @@ enemy in the end. The other powers are rival companies.
 |---|---|---|
 | Silt | Silt | Trade: prices move half as fast for you |
 | Azure | Azure | The sea: ships +1 move, a coaster at the start |
-| Caldwell | Caldwell | Building: +2 works from carpenters |
+| Caldwell | Caldwell | Building: each carpenter makes 1 more works |
 | Margraeve-Duskhaven | Dusk | Arms: +50% when attacking |
 | *Dwarven Union (candidate)* | *Gunnar's Rest* | *Starts below; Avernum milestone* |
 
@@ -95,9 +95,10 @@ of a city on your own island.
   - Hills are allowed but feed poorly.
 - **Coastal freeholds** (next to sea or coast) can build a quay and fish. Later
   they can build a slipway and ships.
-- **More carts:** a freehold of at least 4 souls can fit out a cart. This
-  costs **2 souls**, 20 provisions and 20 works. The souls go with it: that is
-  the population cost.
+- **More carts** (as built, see §13): a freehold raises a cart for 40 works,
+  or the market sells one for 200 gp. A cart comes with a hired carter and can
+  drive empty. Souls who board it leave the freehold: that is the population
+  cost. Founding needs at least one soul aboard; the cart stays to haul.
 - **Charters from the capital:** the Crown also sells charters for new
   settlers, and the price rises with each one bought.
 - **The work radius:**
@@ -230,8 +231,8 @@ Notes:
   |---|---|
   | Over 50% | Every worker makes +1 |
   | 100% | Every worker makes +2 |
-  | Too many loyal souls (more than 4 by default) | −1 |
-  | Far too many loyal souls (more than 8) | −2 |
+  | Too many loyal souls (more than 6 by default) | −1 |
+  | Far too many loyal souls (more than 10) | −2 |
 
 - **Charters of the cause.** Accord also earns **charters of the cause**: a
   short list of standing boons you pick as thresholds are passed. Examples:
@@ -342,4 +343,77 @@ independents and, in time, perhaps revolt.
 8. **The Avernum.** The second layer and the Dwarven Union.
 
 The game lives in the sandbox while it is a test. It moves to its own page
-once milestone 2 plays.
+once Joe has played milestones 1 to 3 and is happy with them.
+
+## 13. As built (2026-12-17): milestones 1 to 3
+
+Joe asked for the town building to come in with the market, so milestones 2
+and 3 were built together. These are the numbers in the sandbox.
+
+**The land.**
+- Specials sit on about 3.5% of tiles, by seeded hash: deep loam, old growth,
+  fat pasture, copper seam, tin seam, iron lode, salt spring, fairy ring,
+  blackleaf patch, resin grove, rare flora, herring shoal, amber bed. Each
+  doubles one good. A small coloured mark shows them on the map.
+- Water tiles give Fish (4 on the coast, 2 at sea) and, in the east, Amber,
+  but only to a freehold with a quay.
+- With a cart selected, hovering a tile shows the 3×3 a freehold there would
+  work, its own tile's yield, the best farm land, other goods, the shore,
+  specials, and how many tiles others already work.
+- The number pad (or digits) steps the selected cart one tile.
+
+**Buildings.** Level 0 means not built. Every freehold starts with level 1 of
+the moot hall, shrine, carpenter's yard, smithy and storehouse. Each working
+building has 3 places.
+
+| Building (levels) | Workers make, per worker and level | Cost in works (bronze) by level | Size gate |
+|---|---|---|---|
+| Moot hall, moot house, assembly hall | Accord 3/4/6, plus 1/2/3 free | –, 64, 120 (50) | 1, 4, 8 |
+| Shrine, chapel, temple | Renown 2/3/4, plus 1/1/2 free | –, 52, 120 (30) | 1, 3, 6 |
+| Carpenter's yard, joinery, timber mill | Works from Timber 3/6/9 | –, 52, 120 (50) | 1, 3, 8 |
+| Smithy, foundry, bronzeworks | Bronze from 1 Copper + 1 Tin, 3/6/9 | –, 64 (20), 160 (50) | 1, 4, 8 |
+| Armourer, arsenal | Weapons/Armour from Bronze or Iron, 3/6 | 52, 120 (50) | 1, 6 |
+| Brewhouse, great brewhouse | Ale from spare Grain, 3/6 | 40, 120 (50) | 1, 6 |
+| Vinery, wine press (warm ground only) | Wine from spare Grain, 3/6 | 40, 120 (50) | 1, 6 |
+| Atelier, guild atelier | Luxury Goods from 2 Wool, Incense or Amber, 3/6 | 52, 120 (50) | 1, 6 |
+| Storehouse, warehouse, great storehouse | Keeps 100/200/300 of each good | –, 80, 120 (20) | 1, 1, 6 |
+| Quay (shore only) | Lets souls fish | 80 | 4 |
+| Palisade, fort, fortress | Defence, for when war comes | 64, 120 (100), 320 (100) | 3, 6, 8 |
+| A cart | A cart and carter at the gate | 40 | 1 |
+
+- "Spare grain" is what is left after the souls have eaten: brewers never
+  starve a freehold.
+- **The build queue:** one project at a time. Works pile up in the store (they
+  never spoil); the project completes at month's end once the works and bronze
+  are there. *Pay* finishes it at once: 4 gp for each missing works, plus the
+  market's buying price for missing bronze.
+
+**Accord, for now.** 50 Accord wins one soul to the cause. Over 50% of the
+souls gives every worker +1, 100% gives +2. More than 6 loyal souls gives −1,
+more than 10 gives −2. (Declaring comes in milestone 7.)
+
+**Renown.** Shrines' Renown is pooled for the company. At 60 (then 80, 100, …)
+a family of settlers arrives at the capital and waits at the market, free to
+take aboard.
+
+**Carts.** Two holds of up to 100 of one good each, up to 4 souls riding,
+bread eaten at 1 per rider a month (a carter eats nothing). With no bread,
+riders get a month's warning, then one is lost each month. At a freehold's
+gate, click a hold to unload or a store to load; souls board or alight; bread
+comes from the food store, 10 at a time.
+
+**The market at your capital.** Opens when a cart ends its road there.
+- Prices are read live from `exchange.html` (names, base prices, availability
+  scores, seasonal multipliers), with the Exchange's own formula. The game's
+  date drives the determinant instead of the real one, and the location is your
+  capital. If the Exchange cannot be read, the market is shut.
+- Buying costs 25% more than selling.
+- Each sale of q units multiplies that good's price by (1 − 0.0015q), each
+  purchase by (1 + 0.001q); Silt's are halved. Prices recover 8% of the gap a
+  month.
+- Settlers: free if Renown brought them, or engaged at 150 gp, then 30 more
+  each time. Each brings 10 bread. A cart costs 200 gp; bread 1 gp each.
+- **The Crown's cut** starts at 10 in 100 of every sale. After a sale there is
+  an 8% chance of a raise of 1 to 4 (cap 70). Refusing burns up to 100 of the
+  good just sold in the freehold that holds most of it, and the Crown embargoes
+  that good until arrears of 60× its price are paid.
