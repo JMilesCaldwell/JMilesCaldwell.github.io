@@ -1117,6 +1117,16 @@
   Mechanics reference: FreeCol manual (doc/FreeCol.tex in github FreeCol/freecol;
   freecol.org/sourceforge docs are blocked from the container, GitHub isn't).
   Rename everything: no liberty bells/founding fathers/REF terms.
+  [2026-12-17] Freeholds MILESTONE 1 playable in the sandbox body: choose a
+  power, cart (3 souls, 40 provisions, 2 moves, eats 1/soul/month) leaves a road
+  tile by its capital; click a tile = path + move (roads 1/3, woods/hills/marsh
+  2, mountains/water closed). Found: not within 2 tiles of any place. Freehold
+  screen: 3x3 tiles drawn from the map, souls -> tile (cycle good) or carpenter's
+  yard; centre tile = food+1 and best raw. 2 food/soul, 200 -> new soul, store
+  cap 100. Turn = month from Vinetide 787. Saves to localStorage 'freeholds-m1'.
+  Yields in yields() (first draft numbers). Test hooks: window.__G, __api.
+  Build: scratchpad template tail2.html with __TILES__ (tiles.py) spliced after
+  the memory log; m1.js was the game layer source. Next: milestone 2 (market).
 -->
   <style>
     @font-face { font-family: 'VT323'; src: url('resources/fonts/vt323-latin-400-normal.woff2') format('woff2'); }
@@ -1131,9 +1141,9 @@
   </style>
 </head>
 <body>
-  <!-- Freeholds look test, round two (2026-12-17): climate tiles from the 3D model, Colonization-style square tiles. Not a game yet. -->
+  <!-- Freeholds, milestone 1 (2026-12-17): found and grow. Design: freeholds/DESIGN.md -->
   <div id="wrap"><canvas id="scr" width="1280" height="800"></canvas></div>
-  <p id="note">Look test, round two. Drag the map (or use the arrow keys), click the minimap to jump, hover a tile or a place, click a place for its card. Every square is one tile of one terrain, after the climate of the 3D model: frost on the northern capes, marsh and fungal loam in the Withering Fields, meadow and moor in the cool middle, golden plains and scrub in the south, wastes and salt flats in the east. Woods, hills and mountains sit on top of the ground beneath. Roads run tile to tile along the trade routes of the 3D map.</p>
+  <p id="note">Freeholds, milestone 1: found and grow. Choose a power; your cart waits outside its capital. Click a tile to send the cart there (roads are quick, woods, hills and marsh slow, mountains closed to carts). On good land press <b>Found a freehold here</b> (or F). Click your freehold to open it: pick a soul, then a tile or the carpenter's yard; click a worked tile again to change its good. <b>End the month</b> (or Enter) to grow. Each soul eats 2 food a month; 200 food in store brings a new soul. The game saves itself in this browser. Drag to pan, arrow keys too.</p>
 
   <script src="resources/berynian.js"></script>
   <script>
@@ -1242,7 +1252,7 @@
   const FACTION = {};
   for (const k in TD.factions) FACTION[k] = { name: k === 'free' ? 'Independent' : TD.factions[k].name, c: soften(TD.factions[k].color) };
   function soften(h) { const c = hex(h), l = (c[0] * 3 + c[1] * 6 + c[2]) / 10; return 'rgb(' + c.map(v => Math.round(v + (l - v) * 0.35 + (200 - v) * 0.12)).join(',') + ')'; }
-  const PLAYER = 'caldwell';
+  let PLAYER = 'caldwell';
 
   // ---------------------------------------------------------------- sprites (own pixel art; letters map to palette keys)
   const SPR = {
@@ -1509,22 +1519,166 @@
     bctx.putImageData(img, 0, 0);
   }
 
-  // ---------------------------------------------------------------- units
-  const UNITS = [];
-  function placeUnits() {
-    const cal = byName['Caldwell'];
-    // the player's cart stands on the first road tile south-west of Caldwell
-    let cart = null;
-    for (let r = 1; r < 6 && !cart; r++) for (let dy = -r; dy <= r && !cart; dy++) for (let dx = -r; dx <= r && !cart; dx++) {
-      const i = tIdx(cal.tx + dx, cal.ty + dy); if (r >= 2 && Math.max(Math.abs(dx), Math.abs(dy)) === r && i >= 0 && ROAD[i] && dy >= 0) cart = [cal.tx + dx, cal.ty + dy];
-    }
-    if (!cart) cart = [cal.tx - 2, cal.ty + 1];
-    UNITS.push({ kind: 'cart', f: PLAYER, tx: cart[0], ty: cart[1], sel: true, horse: true });
-    const fal = byName['Fallow']; UNITS.push({ kind: 'rider', f: 'azure', tx: fal.tx - 2, ty: fal.ty + 1 });
-    const pey = byName['Peyton']; UNITS.push({ kind: 'rider', f: 'silt', tx: pey.tx + 1, ty: pey.ty + 2, flip: true });
-    const az = byName['Azure'];
-    for (let r = 1; r < 8; r++) { let done = false; for (let dx = -r; dx <= r && !done; dx++) { const i = tIdx(az.tx + dx, az.ty + r); if (i >= 0 && BASE[i] === COAST) { UNITS.push({ kind: 'ship', f: 'azure', tx: az.tx + dx, ty: az.ty + r }); done = true; } } if (done) break; }
+  // ---------------------------------------------------------------- the game, milestone 1: found and grow
+  // One turn is one Berynian month. Everything deterministic; the game saves itself in this browser.
+  const POWERS = { silt: 'Silt', azure: 'Azure', caldwell: 'Caldwell', margraeve: 'Dusk' };
+  const SAVE = 'freeholds-m1';
+  // names offered for new freeholds, in the isles' register (hand-written; add, don't generate)
+  const FH_NAMES = ['Brackenhold', 'Saltmarrow', 'Coldharbour', 'Tallowmere', 'Fennick', 'Grisby Holt', 'Ashcombe', 'Wethergate', 'Lanternwick', 'Hollin Reach',
+    'Marrowfield', 'Stonecrop', 'Gullhaven', 'Thistlewaite', 'Oakenshaw', 'Ravensmoor', 'Hearthbrook', 'Driftwell', 'Copperslade', 'Mossgarth', 'Elderholm', 'Tinker’s Rest'];
+  const G = { started: false, turn: 0, purse: 400, fh: [], carts: [], news: [], nameIx: 0 };
+  const MONTHS = Berynian.NAMED_MONTHS;
+  function gameDate(t = G.turn) {
+    const m = (2 + t) % 10, year = 787 + Math.floor((2 + t) / 10), month = MONTHS[m];
+    const season = Berynian.SEASON_MAPPING.find(s => s.months.includes(month)).season;
+    return { year, month, season, dayOfMonth: 1, dayOfWeek: '', key: `freeholds-${year}-${month}` };
   }
+
+  // ---- what a tile yields for one freeholder (experts double this in a later milestone)
+  const GRAIN = { [MEADOW]: 5, [PLAINS]: 5, [SCRUB]: 3, [MOOR]: 3, [MARSH]: 3, [TUNDRA]: 2, [FUNGAL]: 2, [WASTES]: 1, [SALT]: 0 };
+  function yields(i) {
+    const y = {}, b = BASE[i], f = FEAT[i], w = FK[i], tx = i % TW, east = tx >= TW / 2;
+    if (i < 0 || !isLandB(b)) return y; // fishing needs a quay: a later milestone
+    if (f === 2) { if (b === SALT) { y.Salt = 3; return y; } y.Copper = east ? 4 : 2; y.Tin = east ? 2 : 4; y.Iron = 1; return y; }
+    let g = GRAIN[b] || 0; if (w) g = Math.floor(g / 2); if (f === 1) g = g ? Math.max(1, g - 2) : 0; if (g) y.Grain = g;
+    if (w) y.Timber = w <= 2 ? 6 : 4;
+    if (!w && (b === MOOR || b === MEADOW || b === TUNDRA)) y.Wool = (b === MOOR ? 4 : b === MEADOW ? 3 : 2) + (f === 1 ? 1 : 0);
+    if (f === 1) { y.Copper = east ? 3 : 1; y.Tin = east ? 1 : 3; }
+    if (b === SALT) y.Salt = 4;
+    if (b === FUNGAL) y.Fungus = 4;
+    if (b === MARSH || w === 5) y['Botanical Specimens'] = 2;
+    if (!w && (b === SCRUB || b === PLAINS) && CLIM[i] >= 6) y.Blackleaf = 3;
+    if (w === 3 || w === 4) y.Incense = 3;
+    return y;
+  }
+  const FOODS = ['Grain', 'Fish'];
+  // the freehold's own tile works itself: its food, a little more, and its best raw good beside it
+  function centreYield(i) {
+    const y = yields(i), out = { Grain: Math.max(2, (y.Grain || 0) + 1) };
+    let best = null; for (const k in y) if (k !== 'Grain' && k !== 'Timber' && (!best || y[k] > y[best])) best = k;
+    if (best) out[best] = y[best];
+    return out;
+  }
+
+  // ---- whose land is whose
+  const ring = (tx, ty, r = 1) => { const a = []; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const i = tIdx(tx + dx, ty + dy); if (i >= 0) a.push(i); } return a; };
+  const NATIVE = new Map(); // tile -> the place that works it
+  for (const p of PLACES) for (const i of ring(p.tx, p.ty, p.big ? 2 : 1)) if (!NATIVE.has(i)) NATIVE.set(i, p);
+  function workedBy(i, except) { for (const h of G.fh) if (h !== except && (h.tx + h.ty * TW === i || h.souls.some(s => s.tile === i))) return h; return null; }
+  function canFound(tx, ty) {
+    const i = tIdx(tx, ty); if (i < 0 || !isLandB(BASE[i])) return 'Not on water.';
+    if (FEAT[i] === 2) return 'Nothing grows on the mountains.';
+    for (const p of PLACES) if (Math.max(Math.abs(p.tx - tx), Math.abs(p.ty - ty)) <= 2) return 'Too near ' + p.n + '.';
+    for (const h of G.fh) if (Math.max(Math.abs(h.tx - tx), Math.abs(h.ty - ty)) <= 2) return 'Too near ' + h.name + '.';
+    return null;
+  }
+
+  // ---- moving: roads cost a third, rough ground two, carts cannot climb mountains
+  const D8 = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+  function stepCost(a, k) {
+    const b = tIdx(a % TW + D8[k][0], Math.floor(a / TW) + D8[k][1]);
+    if (b < 0 || !isLandB(BASE[b]) || FEAT[b] === 2) return Infinity;
+    if ((ROAD[a] & (1 << k)) && ROAD[b]) return 1 / 3;
+    return (FK[b] || FEAT[b] === 1 || BASE[b] === MARSH) ? 2 : 1;
+  }
+  function findPath(from, to) {
+    if (from === to) return [];
+    const dist = new Map([[from, 0]]), prev = new Map(), open = [[0, from]];
+    const h = i => Math.max(Math.abs(i % TW - to % TW), Math.abs(Math.floor(i / TW) - Math.floor(to / TW))) / 3;
+    while (open.length) {
+      let bi = 0; for (let j = 1; j < open.length; j++) if (open[j][0] < open[bi][0]) bi = j;
+      const [, a] = open.splice(bi, 1)[0]; if (a === to) break;
+      for (let k = 0; k < 8; k++) {
+        const c = stepCost(a, k); if (!isFinite(c)) continue;
+        const b = tIdx(a % TW + D8[k][0], Math.floor(a / TW) + D8[k][1]), nd = dist.get(a) + c;
+        if (nd < (dist.has(b) ? dist.get(b) : Infinity)) { dist.set(b, nd); prev.set(b, [a, k]); open.push([nd + h(b), b]); }
+      }
+      if (dist.size > 6000) break;
+    }
+    if (!prev.has(to)) return null;
+    const path = []; let v = to; while (v !== from) { const [a, k] = prev.get(v); path.unshift([v, k]); v = a; } return path;
+  }
+  function advance(u) {
+    while (u.path && u.path.length) {
+      const [b, k] = u.path[0], a = u.ty * TW + u.tx, c = stepCost(a, k);
+      if (!isFinite(c)) { u.path = []; break; }
+      if (u.moves + 1e-6 >= c) u.moves -= c; else if (u.moves >= u.max - 1e-6) u.moves = 0; else break;
+      u.tx = b % TW; u.ty = Math.floor(b / TW); u.path.shift();
+      if (u.moves <= 1e-6) break;
+    }
+  }
+
+  // ---- a freehold's month
+  const BUILD = { carpenter: { name: "Carpenter's yard", slots: 3, from: 'Timber', to: 'Works', per: 3 } };
+  function soulYield(h, s) { if (s.tile == null) return null; const y = yields(s.tile); return y[s.good] ? [s.good, y[s.good]] : null; }
+  function production(h) {
+    const out = centreYield(h.ty * TW + h.tx), use = {};
+    for (const s of h.souls) { const r = soulYield(h, s); if (r) out[r[0]] = (out[r[0]] || 0) + r[1]; }
+    for (const k in BUILD) {
+      const B = BUILD[k], n = h.souls.filter(s => s.bld === k).length; if (!n) continue;
+      const have = (h.store[B.from] || 0) + (out[B.from] || 0), made = Math.min(have, n * B.per);
+      use[B.from] = made; out[B.to] = (out[B.to] || 0) + made;
+    }
+    const food = FOODS.reduce((a, g) => a + (out[g] || 0), 0);
+    return { out, use, food, eat: h.souls.length * 2 };
+  }
+  function bestTileFor(h, prefer) {
+    let best = null, bv = -1;
+    for (const i of ring(h.tx, h.ty)) {
+      if (i === h.ty * TW + h.tx || NATIVE.has(i) || workedBy(i) ) continue;
+      const y = yields(i); const g = prefer && y[prefer] ? prefer : Object.keys(y).sort((a, b) => (FOODS.includes(b) * 10 + y[b]) - (FOODS.includes(a) * 10 + y[a]))[0];
+      if (!g) continue; const v = (FOODS.includes(g) ? 10 : 0) + y[g]; if (v > bv) { bv = v; best = [i, g]; }
+    }
+    return best;
+  }
+  function newSoul(h) { const s = { kind: 'Freeholder', tile: null, good: null, bld: null }; const b = bestTileFor(h); if (b) { s.tile = b[0]; s.good = b[1]; } h.souls.push(s); return s; }
+  function found(u) {
+    const why = canFound(u.tx, u.ty); if (why) { say(why); return; }
+    const h = { name: FH_NAMES[G.nameIx++ % FH_NAMES.length], tx: u.tx, ty: u.ty, souls: [], store: {}, food: u.prov, founded: G.turn };
+    G.fh.push(h); for (let n = 0; n < u.souls; n++) newSoul(h);
+    G.carts.splice(G.carts.indexOf(u), 1); S.sel = null;
+    news(`${h.name} is founded: ${h.souls.length} souls, ${h.food} food in store.`);
+    S.open = h; centreOn(h.tx, h.ty); save(); frame();
+  }
+  function endTurn() {
+    G.news = []; S.newsSeen = false;
+    for (const h of G.fh) {
+      const p = production(h);
+      for (const g in p.use) h.store[g] = (h.store[g] || 0) - p.use[g];
+      for (const g in p.out) if (!FOODS.includes(g)) h.store[g] = (h.store[g] || 0) + p.out[g];
+      h.food += p.food - p.eat;
+      if (h.food >= 200) { h.food -= 200; newSoul(h); news(`A child is born in ${h.name}: ${h.souls.length} souls.`); }
+      if (h.food < 0) { h.food = 0; if (h.souls.length > 1) { h.souls.pop(); news(`Hunger in ${h.name}: a soul is lost.`); } else news(`${h.name} is starving.`); }
+      for (const g in h.store) if (g !== 'Works' && h.store[g] > 100) { news(`${h.name}: ${h.store[g] - 100} ${g} spoil, the storehouse is full.`); h.store[g] = 100; }
+    }
+    for (const u of G.carts) {
+      u.prov -= u.souls; if (u.prov < 0) { u.prov = 0; if (u.souls > 1) { u.souls--; news('The cart runs out of provisions: a soul is lost on the road.'); } }
+      u.moves = u.max; advance(u);
+    }
+    G.turn++;
+    const d = gameDate(); if (d.month === 'Vinetide') news(`A new year: ${d.year} Y.S.`);
+    news(`${d.month}, ${d.season}. Sea lanes ${Berynian.seaLanesOpen(d) ? 'open' : 'closed'}.`);
+    save(); frame();
+  }
+  function news(s) { G.news.push(s); }
+  function say(s) { S.toast = s; frame(); clearTimeout(say.t); say.t = setTimeout(() => { S.toast = ''; frame(); }, 2800); }
+  function save() { try { localStorage.setItem(SAVE, JSON.stringify({ G, PLAYER })); } catch (e) { } }
+  function load() { try { const o = JSON.parse(localStorage.getItem(SAVE)); if (o && o.G && o.G.started) { Object.assign(G, o.G); PLAYER = o.PLAYER; return true; } } catch (e) { } return false; }
+  function startAs(k) {
+    PLAYER = k; Object.assign(G, { started: true, turn: 0, purse: 400, fh: [], carts: [], news: [], nameIx: Math.floor(hash(k.length, 3, 9) * FH_NAMES.length) });
+    const cap = byName[POWERS[k]];
+    // the cart waits on a road tile just outside the capital
+    let at = null;
+    for (let r = 1; r < 6 && !at; r++) for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r && !at; dx++) {
+      const i = tIdx(cap.tx + dx, cap.ty + dy); if (Math.max(Math.abs(dx), Math.abs(dy)) === r && i >= 0 && ROAD[i] && isLandB(BASE[i])) at = [cap.tx + dx, cap.ty + dy];
+    }
+    if (!at) at = [cap.tx, cap.ty + 1];
+    G.carts.push({ tx: at[0], ty: at[1], souls: 3, prov: 40, moves: 2, max: 2, path: [] });
+    news(`${d0().month}, ${d0().season}, ${d0().year} Y.S. A cart of ${FACTION[k].name} waits outside ${POWERS[k]}. Find good land and found a freehold.`);
+    S.sel = G.carts[0]; centreOn(at[0], at[1]); save();
+  }
+  const d0 = () => gameDate();
+  function centreOn(tx, ty) { S.vx = tx * TS - MAPW / 2; S.vy = ty * TS - MAPH / 2; clampView(); dirty = true; }
 
   // ---------------------------------------------------------------- lettering (antialiased at double resolution, softened, like phosphor)
   const FONTS = { vt: { fam: 'VT323', label: 8, big: 10, ui: 8, head: 8, line: 10, card: 9, cardHead: 11, bar: 8 } };
@@ -1540,6 +1694,15 @@
   }
   function fit(str, size, max) { if (tw(str, size) <= max) return str; while (str.length > 1 && tw(str + '…', size) > max) str = str.slice(0, -1); return str + '…'; }
   function wrap(str, size, max) { const out = []; let line = ''; for (const w of str.split(' ')) { const t = line ? line + ' ' + w : w; if (tw(t, size) > max && line) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out; }
+  // clickable areas, rebuilt every frame
+  let HITS = [];
+  function button(label, x, y, w, fn, opt = {}) {
+    const h = opt.h || 13, f = F().ui;
+    ctx.fillStyle = opt.on ? T.on : opt.off ? T.bg : T.well; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = opt.off ? T.rule : T.rule; ctx.fillRect(x, y + h - 0.5, w, 0.5);
+    txt(label, x + (w - tw(label, f)) / 2, y + (h - 8) / 2 + 0.5, opt.on ? T.onInk : opt.off ? T.muted : T.ink, f);
+    if (!opt.off) HITS.push({ x, y, w, h, fn });
+  }
 
   // ---------------------------------------------------------------- minimap
   const MMW = 148, MMH = Math.round(TH * MMW / TW);
@@ -1555,16 +1718,16 @@
   })();
 
   // ---------------------------------------------------------------- frame
-  const T = { bar: '#1d1c1a', barInk: '#ddd6c5', barKey: '#d9a35f', bg: '#2a2927', well: '#33322f', rule: '#4b4943', ink: '#e6dfcf', muted: '#a69f8c', head: '#d9a35f', on: '#d9a35f', onInk: '#1d1c1a' };
+  const T = { bar: '#1d1c1a', barInk: '#ddd6c5', barKey: '#d9a35f', bg: '#2a2927', well: '#33322f', rule: '#4b4943', ink: '#e6dfcf', muted: '#a69f8c', head: '#d9a35f', on: '#d9a35f', onInk: '#1d1c1a', bad: '#d98a6f', good: '#a9c38a' };
   const TNAME = TD.names;
   const FORESTN = ['', 'pine forest', 'broadleaf woods', 'olive groves', 'palm groves', 'fen woods'];
   const CLIMN = c => c <= 2 ? 'Cool' : c <= 5 ? 'Mild' : 'Warm';
   const MOODS = ['Welcoming', 'Friendly', 'Content', 'Indifferent', 'Wary', 'Alarmed'];
   function attitude(p) {
     if (p.f === PLAYER) return 'Under your Crown';
-    if (['silt', 'azure', 'margraeve', 'dwarven'].includes(p.f)) return 'Rival: ' + FACTION[p.f].name;
+    if (['silt', 'azure', 'caldwell', 'margraeve', 'dwarven'].includes(p.f)) return 'Rival: ' + FACTION[p.f].name;
     let h = 0; for (const ch of p.n + '|' + PLAYER) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
-    return MOODS[h % MOODS.length] + ' toward Caldwell';
+    return MOODS[h % MOODS.length] + ' toward ' + POWERS[PLAYER];
   }
   function settlementSprites(p) {
     if (p.big) return [['house', -9, -4], ['house', 3, -5], ['tower', -3, -9], ['house', -6, 0], ['house', 1, 0]];
@@ -1574,9 +1737,11 @@
     if (p.f === 'free' || p.f === 'ranger' || p.f === 'monster') return [['hut', -6, -4], ['hut', 0, -3], ['fence', -5, 2]];
     return [['house', -6, -4], ['house', 0, -3]];
   }
+  const holdSprites = h => h.souls.length >= 7 ? [['house', -9, -4], ['house', 3, -5], ['house', -3, -7], ['house', -6, 0], ['house', 1, 0]] : h.souls.length >= 4 ? [['house', -8, -4], ['house', 2, -5], ['house', -3, 0]] : [['house', -6, -4], ['house', 0, -3], ['fence', -5, 2]];
   function flag(g, x, y, f) { g.fillStyle = `rgb(${P.ink})`; g.fillRect(x, y, 1, 7); g.fillStyle = FACTION[f].c; g.fillRect(x + 1, y, 4, 3); }
 
   function frame() {
+    HITS = [];
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
     // pixel layer: ground plus settlements and units, all at map resolution
     octx.clearRect(0, 0, MAPW, MAPH); octx.imageSmoothingEnabled = false;
@@ -1585,27 +1750,44 @@
     for (const p of PLACES) {
       const sx = p.wx - S.vx, sy = p.wy - S.vy; if (sx < -30 || sy < -30 || sx > MAPW + 30 || sy > MAPH + 30) continue;
       for (const [n, ox, oy] of settlementSprites(p)) octx.drawImage(sprite(n), sx + ox, sy + oy);
-      flag(octx, sx - 10, sy - (p.big ? 15 : 11), p.f); vis.push([p, sx, sy]);
+      flag(octx, sx - 10, sy - (p.big ? 15 : 11), p.f); vis.push([p.n, sx, sy, p.big]);
     }
-    for (const u of UNITS) {
-      const sx = u.tx * TS - S.vx + 2, sy = u.ty * TS - S.vy + 6; if (sx < -20 || sy < -20 || sx > MAPW + 10 || sy > MAPH + 10) continue;
-      if (u.horse) octx.drawImage(sprite('horse'), sx + 9, sy + 1);
-      octx.drawImage(sprite(u.kind, u.flip), sx - (u.horse ? 1 : 0), sy);
-      flag(octx, sx + (u.kind === 'ship' ? 5 : 0), sy - 7, u.f);
-      if (u.sel && S.blink) { octx.strokeStyle = `rgb(${P.cream})`; octx.lineWidth = 1; octx.strokeRect(u.tx * TS - S.vx + 0.5, u.ty * TS - S.vy + 0.5, 15, 15); }
+    if (G.started) {
+      for (const h of G.fh) {
+        const sx = h.tx * TS + 8 - S.vx, sy = h.ty * TS + 9 - S.vy; if (sx < -30 || sy < -30 || sx > MAPW + 30 || sy > MAPH + 30) continue;
+        for (const [n, ox, oy] of holdSprites(h)) octx.drawImage(sprite(n), sx + ox, sy + oy);
+        flag(octx, sx - 10, sy - 11, PLAYER); vis.push([h.name + ' ' + h.souls.length, sx, sy, false]);
+      }
+      const u = S.sel;
+      if (u && u.path && u.path.length) { // the road ahead, as dots; brighter for this month's moves
+        let m = u.moves, fresh = false;
+        for (const [b, k] of u.path) {
+          const a = b - D8[k][0] - D8[k][1] * TW, c = stepCost(a, k); if (m + 1e-6 >= c) m -= c; else { fresh = true; m = u.max - c; }
+          octx.fillStyle = fresh ? 'rgba(239,230,204,0.45)' : `rgb(${P.cream})`; octx.fillRect((b % TW) * TS + 7 - S.vx, Math.floor(b / TW) * TS + 7 - S.vy, 2, 2);
+        }
+      }
+      for (const u of G.carts) {
+        const sx = u.tx * TS - S.vx + 2, sy = u.ty * TS - S.vy + 6; if (sx < -20 || sy < -20 || sx > MAPW + 10 || sy > MAPH + 10) continue;
+        octx.drawImage(sprite('horse'), sx + 9, sy + 1); octx.drawImage(sprite('cart'), sx - 1, sy);
+        flag(octx, sx, sy - 7, PLAYER);
+        if (u === S.sel && S.blink) { octx.strokeStyle = `rgb(${P.cream})`; octx.lineWidth = 1; octx.strokeRect(u.tx * TS - S.vx + 0.5, u.ty * TS - S.vy + 0.5, 15, 15); }
+      }
     }
     if (S.tile && !S.hover) { const [tx, ty] = S.tile; octx.strokeStyle = 'rgba(239,230,204,0.45)'; octx.lineWidth = 1; octx.strokeRect(tx * TS - S.vx + 0.5, ty * TS - S.vy + 0.5, 15, 15); }
     ctx.drawImage(over, 0, MAPY * 2, MAPW * 2, MAPH * 2);
     // everything else in logical units, drawn at double resolution
     ctx.setTransform(2, 0, 0, 2, 0, 0);
     ctx.save(); ctx.beginPath(); ctx.rect(0, MAPY, MAPW, MAPH); ctx.clip();
-    for (const [p, sx, sy] of vis) {
-      const size = p.big ? F().big : F().label, w = tw(p.n, size);
-      txt(p.n, Math.round(sx - w / 2), MAPY + sy + 5, `rgb(${P.cream})`, size, { halo: 'rgba(30,27,22,0.85)' });
+    for (const [n, sx, sy, big] of vis) {
+      const size = big ? F().big : F().label, w = tw(n, size);
+      txt(n, Math.round(sx - w / 2), MAPY + sy + 5, `rgb(${P.cream})`, size, { halo: 'rgba(30,27,22,0.85)' });
     }
     if (S.card) drawCard(S.card);
+    if (G.started && S.open) drawHold(S.open);
+    if (G.started && !S.open && G.news.length && !S.newsSeen) drawNews();
     ctx.restore();
     drawBar(); drawPanel();
+    if (!G.started) drawStart();
   }
 
   function drawBar() {
@@ -1614,52 +1796,71 @@
     for (const m of ['Company', 'View', 'Orders', 'Ledgers', 'Trade']) { txt(m[0], x, 3, T.barKey, f, { glow: 1 }); txt(m.slice(1), x + tw(m[0], f), 3, T.barInk, f); x += tw(m, f) + 14; }
     txt('Codex', 640 - tw('Codex', f) - 8, 3, T.barKey, f, { glow: 1 });
   }
-  const date = window.Berynian ? Berynian.getDate() : null, weather = date ? Berynian.getWeather(date) : null, lanes = date ? Berynian.seaLanesOpen(date) : true;
   function section(y, label) { txt(label.toUpperCase(), PANX + 6, y, T.head, F().head, { glow: 1 }); ctx.fillStyle = T.rule; ctx.fillRect(PANX + 6, y + F().line, 148, 0.5); return y + F().line + 3; }
-  function row(y, k, v) {
+  function row(y, k, v, col) {
     const f = F().ui; txt(k, PANX + 6, y, T.muted, f);
-    if (v != null) { const s = fit(String(v), f, 146 - tw(k, f) - 6); txt(s, PANX + 154 - tw(s, f), y, T.ink, f); }
+    if (v != null) { const s = fit(String(v), f, 146 - tw(k, f) - 6); txt(s, PANX + 154 - tw(s, f), y, col || T.ink, f); }
     return y + F().line;
   }
   function drawPanel() {
     ctx.fillStyle = T.bg; ctx.fillRect(PANX, MAPY, 160, MAPH); ctx.fillStyle = T.rule; ctx.fillRect(PANX, MAPY, 0.5, MAPH);
-    const mx = PANX + 6, my = MAPY + 6;
+    const mx = PANX + 6, my = MAPY + 6, f = F().ui;
     ctx.fillStyle = T.well; ctx.fillRect(mx - 1, my - 1, MMW + 2, MMH + 2);
     ctx.imageSmoothingEnabled = false; ctx.drawImage(mini, mx, my, MMW, MMH);
     for (const p of PLACES) if (p.big) { ctx.fillStyle = FACTION[p.f].c; ctx.fillRect(mx + (p.tx + 0.5) * MMW / TW - 1.25, my + (p.ty + 0.5) * MMH / TH - 1.25, 2.5, 2.5); }
+    if (G.started) for (const h of G.fh) { ctx.fillStyle = T.on; ctx.fillRect(mx + (h.tx + 0.5) * MMW / TW - 1, my + (h.ty + 0.5) * MMH / TH - 1, 2, 2); }
     ctx.strokeStyle = `rgb(${P.cream})`; ctx.lineWidth = 0.75;
     ctx.strokeRect(mx + S.vx * MMW / WW, my + S.vy * MMH / WH, MAPW * MMW / WW, MAPH * MMH / WH);
-    let y = my + MMH + 6; const segW = 73, f = F().ui;
+    let y = my + MMH + 6; const segW = 73;
     ctx.fillStyle = T.on; ctx.fillRect(mx, y, segW, 13); ctx.fillStyle = T.well; ctx.fillRect(mx + segW + 2, y, segW, 13);
     txt('Surface', mx + (segW - tw('Surface', f)) / 2, y + 2.5, T.onInk, f);
     txt('Avernum', mx + segW + 2 + (segW - tw('Avernum', f)) / 2, y + 2.5, T.muted, f);
+    HITS.push({ x: mx + segW + 2, y, w: segW, h: 13, fn: () => say('The Avernum comes in a later milestone.') });
     y += 19;
     if (S.toast) { for (const l of wrap(S.toast, f, 148)) { txt(l, mx, y, T.on, f); y += F().line; } y += 3; }
+    if (!G.started) return;
+    const d = gameDate(), lanes = Berynian.seaLanesOpen(d);
     y = section(y, 'The date');
-    if (date) { y = row(y, date.dayOfWeek, `${date.dayOfMonth} ${date.month}`); y = row(y, 'Year', `${date.year} Y.S., ${date.season}`); y = row(y, 'Weather', weather ? weather.name : '—'); y = row(y, 'Sea lanes', lanes ? 'Open' : 'Closed'); }
+    y = row(y, d.month, `${d.year} Y.S.`); y = row(y, 'Season', d.season); y = row(y, 'Sea lanes', lanes ? 'Open' : 'Closed');
     y += 4; y = section(y, 'Your company');
-    y = row(y, 'Charter', 'Caldwell Dominion'); y = row(y, 'Purse', '400 gp'); y = row(y, "Crown's cut", '5 in 100'); y = row(y, 'Freeholds', 'None yet, one cart');
+    const souls = G.fh.reduce((a, h) => a + h.souls.length, 0);
+    y = row(y, 'Charter', FACTION[PLAYER].name); y = row(y, 'Purse', G.purse + ' gp'); y = row(y, "Crown's cut", '1 in 10');
+    y = row(y, 'Freeholds', G.fh.length ? `${G.fh.length}, ${souls} souls` : 'None yet');
     y += 4;
-    if (S.hover) {
+    if (S.hover && !S.hover.souls) {
       const p = S.hover; y = section(y, fit(p.n, F().head, 148));
       y = row(y, fit(/^Ald /.test(p.n) && !/hill fort/i.test(p.t) ? 'Hill fort · ' + p.t : p.t, f, 148), null); y = row(y, 'Banner', FACTION[p.f].name); if (p.pop && p.pop !== '—') y = row(y, 'Souls', p.pop);
       for (const l of wrap(attitude(p), f, 148)) { txt(l, PANX + 6, y, T.on, f); y += F().line; }
-    } else {
-      y = section(y, 'Cart of the Dominion'); y = row(y, 'Colonists', '3'); y = row(y, 'Provisions', '40'); y = row(y, 'Moves', '2 of 3');
-      if (S.tile) {
-        const [tx, ty] = S.tile, i = tIdx(tx, ty);
-        if (i >= 0) {
-          y += 4; y = section(y, 'Under the cursor');
-          const b = BASE[i], g = isLandB(b);
-          y = row(y, 'Ground', TNAME[b]);
-          if (g) { y = row(y, 'Growth', FK[i] ? FORESTN[FK[i]] : 'open'); y = row(y, 'Lie', FEAT[i] === 2 ? (b === SALT ? 'red buttes' : 'mountains') : FEAT[i] === 1 ? 'hills' : 'level'); y = row(y, 'Climate', CLIMN(CLIM[i])); if (ROAD[i]) y = row(y, 'Road', 'yes'); }
-          y = row(y, 'Tile', `${tx}, ${ty}`);
-        }
+    } else if (S.hover && S.hover.souls) {
+      const h = S.hover, pr = production(h); y = section(y, h.name);
+      y = row(y, 'Souls', h.souls.length); y = row(y, 'Food', `${h.food} of 200`); y = row(y, 'Each month', (pr.food - pr.eat >= 0 ? '+' : '') + (pr.food - pr.eat), pr.food - pr.eat < 0 ? T.bad : T.good);
+      txt('Click to open', PANX + 6, y, T.on, f); y += F().line;
+    } else if (S.sel) {
+      const u = S.sel; y = section(y, 'Cart of ' + POWERS[PLAYER]);
+      y = row(y, 'Souls', u.souls); y = row(y, 'Provisions', `${u.prov}, ${Math.floor(u.prov / u.souls)} months`); y = row(y, 'Moves', `${(Math.round(u.moves * 3) / 3).toFixed(1).replace('.0', '')} of ${u.max}`);
+      const why = canFound(u.tx, u.ty);
+      button('Found a freehold here', PANX + 6, y + 2, 148, () => found(u), { off: !!why }); y += 17;
+      if (why) { txt(fit(why, f, 148), PANX + 6, y, T.bad, f); y += F().line; }
+      else { const c = centreYield(u.ty * TW + u.tx); txt(fit('Its own tile: ' + Object.entries(c).map(([g, n]) => n + ' ' + g).join(', '), f, 148), PANX + 6, y, T.muted, f); y += F().line; }
+    }
+    if (S.tile && y < MAPY + MAPH - 80) {
+      const [tx, ty] = S.tile, i = tIdx(tx, ty);
+      if (i >= 0) {
+        y += 4; y = section(y, 'Under the cursor');
+        const b = BASE[i], g = isLandB(b);
+        y = row(y, 'Ground', TNAME[b] + (g ? ', ' + (FEAT[i] === 2 ? (b === SALT ? 'buttes' : 'mountains') : FEAT[i] === 1 ? 'hills' : 'level') : ''));
+        const room = () => y < MAPY + MAPH - 46;
+        if (g && room()) y = row(y, 'Growth', FK[i] ? FORESTN[FK[i]] : 'open');
+        if (g && room()) { const yy = yields(i); y = row(y, 'Yields', Object.entries(yy).map(([k, n]) => n + ' ' + k.split(' ')[0]).join(', ') || 'nothing'); }
+        if (NATIVE.has(i) && room()) y = row(y, 'Worked by', NATIVE.get(i).n);
       }
     }
+    button('End the month', PANX + 6, MAPY + MAPH - 34, 148, endTurn, { on: true, h: 15 });
+    button('New game', PANX + 6, MAPY + MAPH - 16, 72, () => { if (confirm('Start a new game? This one is lost.')) { localStorage.removeItem(SAVE); G.started = false; S.open = null; S.sel = null; frame(); } }, { h: 11 });
+    button('Next cart', PANX + 82, MAPY + MAPH - 16, 72, () => { if (G.carts.length) { const u = G.carts[(G.carts.indexOf(S.sel) + 1) % G.carts.length]; S.sel = u; centreOn(u.tx, u.ty); } else say('No carts on the road.'); }, { h: 11 });
   }
   function drawCard(p) {
-    const w = 300, x = 90, f = F().card, lines = wrap(p.d, f, w - 16).slice(0, 7), lh = F().line + (S.font === 'vt' ? 1 : 0), h = 38 + lines.length * lh, y = MAPY + MAPH - h - 10;
+    const w = 300, x = 90, f = F().card, lines = wrap(p.d, f, w - 16).slice(0, 7), lh = F().line + 1, h = 38 + lines.length * lh, y = MAPY + MAPH - h - 10;
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + 3, y + 3, w, h);
     ctx.fillStyle = T.bg; ctx.fillRect(x, y, w, h); ctx.fillStyle = T.on; ctx.fillRect(x, y, w, 1.5);
     flag(ctx, x + 8, y + 7, p.f);
@@ -1668,19 +1869,125 @@
     let yy = y + 32; for (const l of lines) { txt(l, x + 8, yy, T.ink, f); yy += lh; }
     txt('click to close', x + w - tw('click to close', f) - 8, y + 6, T.muted, f);
   }
+  function panelBox(x, y, w, h) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + 3, y + 3, w, h); ctx.fillStyle = T.bg; ctx.fillRect(x, y, w, h); ctx.fillStyle = T.on; ctx.fillRect(x, y, w, 1.5); }
+  function drawNews() {
+    const f = F().card, w = 300, x = 90, lines = G.news.flatMap(n => wrap(n, f, w - 16)), h = 26 + lines.length * 11, y = MAPY + 12;
+    panelBox(x, y, w, h); let yy = y + 6;
+    txt('This month', x + 8, yy, T.head, F().head, { glow: 1 }); txt('click to close', x + w - tw('click to close', f) - 8, yy, T.muted, f); yy += 14;
+    for (const l of lines) { txt(l, x + 8, yy, T.ink, f); yy += 11; }
+    HITS.push({ x, y, w, h, fn: () => { S.newsSeen = true; frame(); } });
+  }
+  function drawStart() {
+    const x = 120, y = 80, w = 400, h = 150; panelBox(x, y, w, h);
+    txt('Freeholds', x + 12, y + 10, T.head, 14, { glow: 1 });
+    const f = F().card; let yy = y + 30;
+    for (const l of wrap('Choose the great power whose charter you carry. It is your Crown: your patron at first, and one day the power you rise against.', f, w - 24)) { txt(l, x + 12, yy, T.ink, f); yy += 11; }
+    yy += 8;
+    const lean = { silt: 'Trade: prices move half as fast', azure: 'The sea: ships sail one tile further', caldwell: 'Building: carpenters make more works', margraeve: 'Arms: half again as strong in attack' };
+    for (const k of Object.keys(POWERS)) {
+      button(FACTION[k].name, x + 12, yy, 150, () => { startAs(k); S.newsSeen = false; frame(); }, { h: 15 });
+      txt(`${POWERS[k]}. ${lean[k]}`, x + 172, yy + 3.5, T.muted, f); yy += 21;
+    }
+    txt('Milestone 1 of the design: found and grow. Leanings arrive later.', x + 12, y + h - 16, T.muted, f);
+  }
+
+  // ---- the freehold screen: its nine tiles, its souls, its yard and its stores
+  function drawHold(h) {
+    const x = 14, y = MAPY + 8, w = 452, hh = 262; panelBox(x, y, w, hh);
+    const f = F().ui, pr = production(h), net = pr.food - pr.eat;
+    txt(h.name, x + 10, y + 6, T.ink, 12, { glow: 1 });
+    txt(`${h.souls.length} souls · founded ${gameDate(h.founded).month} ${gameDate(h.founded).year}`, x + 10 + tw(h.name, 12) + 8, y + 9, T.muted, f);
+    button('Close', x + w - 56, y + 6, 46, () => { S.open = null; S.pick = null; frame(); });
+    // the nine tiles, drawn from the map itself
+    const gx = x + 10, gy = y + 26, C = 46;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const tx = h.tx + dx, ty = h.ty + dy, i = tIdx(tx, ty), cx = gx + (dx + 1) * C, cy = gy + (dy + 1) * C;
+      const sx = tx * TS - S.vx, sy = ty * TS - S.vy;
+      ctx.imageSmoothingEnabled = false;
+      if (sx >= 0 && sy >= 0 && sx + 16 <= MAPW && sy + 16 <= MAPH) ctx.drawImage(over, sx, sy, 16, 16, cx, cy, C, C); else { ctx.fillStyle = T.well; ctx.fillRect(cx, cy, C, C); }
+      ctx.strokeStyle = 'rgba(30,27,22,0.6)'; ctx.lineWidth = 0.5; ctx.strokeRect(cx, cy, C, C);
+      if (i < 0) continue;
+      const centre = dx === 0 && dy === 0, nat = NATIVE.get(i), other = workedBy(i, h), worker = h.souls.find(s => s.tile === i);
+      let label = null, col = T.ink;
+      if (centre) label = Object.entries(centreYield(i)).map(([g, n]) => n + ' ' + g.split(' ')[0]).join(' ');
+      else if (nat) { label = nat.n.split(' ')[0]; col = T.bad; }
+      else if (other) { label = other.name; col = T.muted; }
+      else if (worker) label = soulYield(h, worker) ? soulYield(h, worker)[1] + ' ' + worker.good.split(' ')[0] : 'idle';
+      if (worker) { ctx.fillStyle = 'rgba(30,27,22,0.55)'; ctx.fillRect(cx + 2, cy + 2, 9, 11); ctx.drawImage(sprite('house'), cx + 4, cy + 4); }
+      if (label) { const lines = wrap(label, 7, C - 4); let ly = cy + C - 2 - lines.length * 8; for (const l of lines) { txt(l, cx + 2, ly, col, 7, { halo: 'rgba(30,27,22,0.9)' }); ly += 8; } }
+      HITS.push({ x: cx, y: cy, w: C, h: C, fn: () => clickTile(h, i, centre, nat, other, worker) });
+    }
+    let ly = gy + 3 * C + 8;
+    txt('Pick a soul on the right, then a tile or the yard.', gx, ly, T.muted, f); ly += 10;
+    txt('Click a worked tile again to change what it yields.', gx, ly, T.muted, f); ly += 16;
+    // food and growth
+    txt('FOOD', gx, ly, T.head, F().head, { glow: 1 }); ly += 11;
+    txt(`Grown ${pr.food}, eaten ${pr.eat}: ${net >= 0 ? '+' : ''}${net} a month`, gx, ly, net < 0 ? T.bad : T.ink, f); ly += 10;
+    ctx.fillStyle = T.well; ctx.fillRect(gx, ly, 138, 5); ctx.fillStyle = net < 0 ? T.bad : T.good; ctx.fillRect(gx, ly, 138 * Math.min(1, h.food / 200), 5); ly += 8;
+    txt(net > 0 ? `${h.food} of 200: a new soul in ${Math.ceil((200 - h.food) / net)} months` : net < 0 ? `${h.food} in store: hunger in ${Math.floor(h.food / -net) + 1} months` : `${h.food} of 200, not growing`, gx, ly, T.muted, f);
+    // the souls
+    const rx = x + 166; let ry = gy;
+    txt('SOULS', rx, ry, T.head, F().head, { glow: 1 }); ry += 12;
+    h.souls.forEach((s, n) => {
+      const r = soulYield(h, s), job = s.bld ? BUILD[s.bld].name : s.tile != null ? (r ? `${r[1]} ${s.good}` : 'idle on a tile') : 'idle';
+      const on = S.pick === s;
+      ctx.fillStyle = on ? T.on : n % 2 ? T.bg : T.well; ctx.fillRect(rx, ry - 1, 130, 11);
+      txt(`${n + 1}. ${s.kind}`, rx + 3, ry, on ? T.onInk : T.ink, f); txt(fit(job, f, 60), rx + 127 - Math.min(60, tw(job, f)), ry, on ? T.onInk : T.muted, f);
+      HITS.push({ x: rx, y: ry - 1, w: 130, h: 11, fn: () => { S.pick = S.pick === s ? null : s; frame(); } });
+      ry += 11;
+    });
+    // the yard
+    ry += 8; txt('BUILDINGS', rx, ry, T.head, F().head, { glow: 1 }); ry += 12;
+    for (const k in BUILD) {
+      const B = BUILD[k], n = h.souls.filter(s => s.bld === k).length, made = pr.out[B.to] || 0;
+      ctx.fillStyle = T.well; ctx.fillRect(rx, ry - 1, 130, 22);
+      txt(B.name, rx + 3, ry + 1, T.ink, f); txt(`${n} of ${B.slots}`, rx + 127 - tw(`${n} of ${B.slots}`, f), ry + 1, T.muted, f);
+      txt(`${B.from} into ${B.to}: ${made} a month`, rx + 3, ry + 11, T.muted, f);
+      HITS.push({ x: rx, y: ry - 1, w: 130, h: 22, fn: () => { const s = S.pick; if (!s) return say('Pick a soul first.'); if (n >= B.slots && s.bld !== k) return say('The yard is full.'); s.bld = k; s.tile = null; s.good = null; S.pick = null; save(); frame(); } });
+      ry += 26;
+    }
+    txt('Moot hall, shrine: later milestones.', rx, ry, T.muted, f);
+    // the stores
+    const sx = x + 308; let sy = gy;
+    txt('STORES', sx, sy, T.head, F().head, { glow: 1 }); sy += 12;
+    const goods = new Set([...Object.keys(h.store), ...Object.keys(pr.out)].filter(g => !FOODS.includes(g)));
+    if (!goods.size) { txt('Nothing yet.', sx, sy, T.muted, f); sy += 10; }
+    for (const g of goods) {
+      const have = h.store[g] || 0, d = (pr.out[g] || 0) - (pr.use[g] || 0);
+      txt(fit(g, f, 80), sx, sy, T.ink, f); const v = `${have}${d ? (d > 0 ? ' +' : ' ') + d : ''}`; txt(v, sx + 134 - tw(v, f), sy, d < 0 ? T.bad : T.muted, f); sy += 10;
+    }
+    sy += 6; for (const l of wrap('The storehouse keeps 100 of each good; more spoils. Works build carts and buildings in the next milestones.', f, 134)) { txt(l, sx, sy, T.muted, f); sy += 10; }
+  }
+  function clickTile(h, i, centre, nat, other, worker) {
+    if (centre) return say('The freehold’s own tile works itself.');
+    if (nat) return say(`${nat.n} works this land. Buying it comes with the independents.`);
+    if (other) return say(`${other.name} works this tile.`);
+    const y = yields(i), goods = Object.keys(y);
+    if (!goods.length) return say('Nothing can be had from this tile yet.');
+    const s = S.pick;
+    if (s) { if (worker && worker !== s) { worker.tile = null; worker.good = null; } s.tile = i; s.bld = null; s.good = goods.sort((a, b) => (FOODS.includes(b) * 10 + y[b]) - (FOODS.includes(a) * 10 + y[a]))[0]; S.pick = null; }
+    else if (worker) worker.good = goods[(goods.indexOf(worker.good) + 1) % goods.length];
+    else return say('Pick a soul first.');
+    save(); frame();
+  }
 
   // ---------------------------------------------------------------- input
   function toL(e) { const r = scr.getBoundingClientRect(); return [(e.clientX - r.left) * 640 / r.width, (e.clientY - r.top) * 400 / r.height]; }
   function clampView() { S.vx = Math.max(0, Math.min(WW - MAPW, Math.round(S.vx))); S.vy = Math.max(0, Math.min(WH - MAPH, Math.round(S.vy))); }
   let drag = null, dirty = true;
-  function pick(cx, cy) { let best = null, bd = 11; for (const p of PLACES) { const d = Math.hypot(p.wx - S.vx - cx, p.wy - S.vy + MAPY - cy); if (d < bd) { bd = d; best = p; } } return best; }
+  function pick(cx, cy) {
+    let best = null, bd = 11;
+    for (const p of PLACES) { const d = Math.hypot(p.wx - S.vx - cx, p.wy - S.vy + MAPY - cy); if (d < bd) { bd = d; best = p; } }
+    if (G.started) for (const h of G.fh) { const d = Math.hypot(h.tx * TS + 8 - S.vx - cx, h.ty * TS + 9 - S.vy + MAPY - cy); if (d < bd) { bd = d; best = h; } }
+    return best;
+  }
   scr.addEventListener('pointerdown', e => {
     const [cx, cy] = toL(e);
+    for (let n = HITS.length - 1; n >= 0; n--) { const b = HITS[n]; if (cx >= b.x && cx < b.x + b.w && cy >= b.y && cy < b.y + b.h) { b.fn(); return; } }
+    if (!G.started || S.open) return;
     if (cx >= PANX) {
       const mx = PANX + 6, my = MAPY + 6;
       if (cx >= mx && cx < mx + MMW && cy >= my && cy < my + MMH) { S.vx = (cx - mx) * WW / MMW - MAPW / 2; S.vy = (cy - my) * WH / MMH - MAPH / 2; clampView(); dirty = true; }
-      const ty = my + MMH + 6;
-      if (cy >= ty && cy < ty + 13 && cx >= mx + 75) { S.toast = 'The Avernum is not in this look test yet.'; frame(); setTimeout(() => { S.toast = ''; frame(); }, 2600); }
       return;
     }
     if (cy < MAPY) return;
@@ -1690,12 +1997,35 @@
   scr.addEventListener('pointermove', e => {
     const [cx, cy] = toL(e);
     if (drag) { const dx = cx - drag.x, dy = cy - drag.y; if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true; S.vx = drag.vx - dx; S.vy = drag.vy - dy; clampView(); dirty = true; return; }
-    if (cx < PANX && cy >= MAPY) { S.hover = pick(cx, cy); S.tile = [Math.floor((cx + S.vx) / TS), Math.floor((cy - MAPY + S.vy) / TS)]; } else { S.hover = null; S.tile = null; }
+    if (cx < PANX && cy >= MAPY && !S.open) { S.hover = pick(cx, cy); S.tile = [Math.floor((cx + S.vx) / TS), Math.floor((cy - MAPY + S.vy) / TS)]; } else { S.hover = null; S.tile = null; }
     frame();
   });
-  scr.addEventListener('pointerup', e => { if (!drag) return; const [cx, cy] = toL(e); if (!drag.moved) { const p = pick(cx, cy); if (p) S.card = p; } drag = null; scr.style.cursor = 'grab'; frame(); });
+  scr.addEventListener('pointerup', e => {
+    if (!drag) return; const [cx, cy] = toL(e);
+    if (!drag.moved) {
+      const p = pick(cx, cy), tx = Math.floor((cx + S.vx) / TS), ty = Math.floor((cy - MAPY + S.vy) / TS);
+      const cart = G.carts.find(u => u.tx === tx && u.ty === ty);
+      if (cart) S.sel = cart;
+      else if (p && p.souls) { S.open = p; S.pick = null; centreOn(p.tx, p.ty); }
+      else if (S.sel && tIdx(tx, ty) >= 0) {
+        const u = S.sel, path = findPath(u.ty * TW + u.tx, ty * TW + tx);
+        if (path === null) say('The cart cannot get there: no way over water or mountains.');
+        else { u.path = path; advance(u); if (u.path.length) say('On the road: the cart goes on next month.'); save(); }
+      }
+      else if (p) S.card = p;
+    }
+    drag = null; scr.style.cursor = 'grab'; frame();
+  });
   scr.addEventListener('pointerleave', () => { if (!drag) { S.hover = null; S.tile = null; frame(); } });
-  window.addEventListener('keydown', e => { const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (k) { S.vx += k[0] * 32; S.vy += k[1] * 32; clampView(); dirty = true; e.preventDefault(); } });
+  window.addEventListener('keydown', e => {
+    const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (k) { S.vx += k[0] * 32; S.vy += k[1] * 32; clampView(); dirty = true; e.preventDefault(); return; }
+    if (!G.started) return;
+    if (e.key === 'Escape') { S.open = null; S.pick = null; S.card = null; S.newsSeen = true; frame(); }
+    if (e.key === 'Enter' && !S.open) { endTurn(); S.newsSeen = false; frame(); }
+    if ((e.key === 'f' || e.key === 'F') && S.sel && !S.open) found(S.sel);
+    if (e.key === ' ' && S.sel && !S.open) { advance(S.sel); save(); frame(); e.preventDefault(); }
+  });
   function fitCanvas() {
     const aw = window.innerWidth - 8, ah = window.innerHeight - 80; let s = Math.min(aw / 1280, ah / 800, 1.5); s = Math.max(s, 0.25);
     scr.style.width = Math.round(1280 * s) + 'px'; scr.style.height = Math.round(800 * s) + 'px';
@@ -1705,8 +2035,12 @@
   setInterval(() => { S.blink = !S.blink; if (!drag) frame(); }, 450);
 
   const cal = byName['Caldwell']; S.vx = cal.wx - 300; S.vy = cal.wy - 200; clampView();
-  Promise.all([document.fonts.load("10px 'VT323'")]).then(() => { placeUnits(); fitCanvas(); loop(); window.__ready = true; });
-  window.__S = S; window.__go = (x, y) => { S.vx = x; S.vy = y; clampView(); dirty = true; };
+  Promise.all([document.fonts.load("10px 'VT323'")]).then(() => {
+    if (load()) { S.sel = G.carts[0] || null; S.newsSeen = false; const at = S.sel || G.fh[0]; if (at) centreOn(at.tx, at.ty); }
+    fitCanvas(); loop(); window.__ready = true;
+  });
+  window.__S = S; window.__G = G; window.__go = (x, y) => { S.vx = x; S.vy = y; clampView(); dirty = true; };
+  window.__api = { canFound, centreYield, startAs, endTurn, found: () => S.sel && found(S.sel), findPath, advance, production, frame, centreOn };
   })();
   </script>
 </body>
