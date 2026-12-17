@@ -1082,9 +1082,17 @@
   Cold current runs E->W north of the Isles; warm current W->E in the southern
   hemisphere; together they give the Isles their microclimates and shape world
   climate. Xondara (SW) = desert. Zhi-La (S) = temperate to subtropical. Little
-  south-eastern isles = tropical (Cadal Jaap? unconfirmed). Killian Jarls =
+  south-eastern isles = tropical: Cadal Jaan (Joe confirmed; the map lettering reads like Jaap). Killian Jarls =
   Killian highlands (NW, mountainous). Also on that map: Jylsbern, Ulfgaard,
-  Soggchypen, Mehrag.
+  Soggchynen, Mehrag.
+  [2026-12-17] Freeholds round 5: Joe disliked the cone-sprite mountains (showed
+  Colonization's ridges as reference). Now drawn as ONE connected range: each
+  mountain tile has a spine to its mountain neighbours (like roads) plus spurs;
+  height field around spines with a summit per tile and saddles between, lifted
+  6px toward the viewer, faces split at the crest (NW lit, SE shadow), gully
+  streaks, dark outline, snow only on cold summits, grey rock everywhere (brown
+  rock on brown wastes was mud). Peak sprites (makePeak) are now unused except
+  salt mesas.
 -->
   <style>
     @font-face { font-family: 'VT323'; src: url('resources/fonts/vt323-latin-400-normal.woff2') format('woff2'); }
@@ -1179,7 +1187,7 @@
     palmL: '#8fb06a', palmM: '#6f9152', palmD: '#56734a',
     fenL: '#6f8160', fenM: '#566a4c', fenD: '#42543f',
     trunk: '#5e4e3a',
-    rockL: '#c4beab', rockM: '#9d9783', rockD: '#726d60', rockO: '#54504a', snow: '#eceae0', snowS: '#c8c6bc',
+    rockL: '#d4cebb', rockM: '#a09a86', rockD: '#6c675b', rockO: '#54504a', snow: '#eceae0', snowS: '#c8c6bc',
     brownL: '#b2a283', brownM: '#8f8167', brownD: '#6d6250', brownO: '#4f473b',
     redL: '#c88a68', redM: '#a8644a', redD: '#7e4936',
     road: '#7a6548', roadL: '#9c8762',
@@ -1337,6 +1345,88 @@
         }
       }
     }
+    // mountains: one connected range, not a row of cones. Every mountain tile carries a spine to its
+    // mountain neighbours (as a road does), with a spur or two; the rock is raised around the spines,
+    // lifted toward the viewer and lit from the north-west, with gullies streaking down the faces.
+    {
+      const MT = i => i >= 0 && FEAT[i] === 2 && BASE[i] !== SALT;
+      const node = (tx, ty) => [tx * TS + 8 + (hash(tx, ty, 60) - 0.5) * 6, ty * TS + 8 + (hash(tx, ty, 61) - 0.5) * 6];
+      const segs = [], LIFT = 6;
+      for (let ty = ty0 - 1; ty <= ty1 + 1; ty++) for (let tx = tx0 - 1; tx <= tx1 + 1; tx++) {
+        const i = tIdx(tx, ty); if (!MT(i)) continue;
+        const [ax, ay] = node(tx, ty), ra = 9.5 + hash(tx, ty, 62) * 3;
+        const fam = 0, cold = CLIM[i] <= 3;
+        let links = 0;
+        for (const [dx, dy] of [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]) {
+          const j = tIdx(tx + dx, ty + dy); if (!MT(j)) continue; links++;
+          if (dx && dy && (MT(tIdx(tx + dx, ty)) || MT(tIdx(tx, ty + dy)))) continue; // no thick triangles
+          if (dy < 0 || (dy === 0 && dx < 0)) continue; // each link once
+          const [bx, by] = node(tx + dx, ty + dy);
+          segs.push([ax, ay, bx, by, ra, 9.5 + hash(tx + dx, ty + dy, 62) * 3, fam, cold]);
+        }
+        const nsp = links < 2 ? 2 : (hash(tx, ty, 63) < 0.6 ? 1 : 0);
+        for (let s = 0; s < nsp; s++) {
+          const a = hash(tx, ty, 64 + s) * Math.PI * 2, len = 6 + hash(tx, ty, 66 + s) * 6;
+          segs.push([ax, ay, ax + Math.cos(a) * len, ay + Math.sin(a) * len * 0.7, ra * 0.8, 3.5, fam, cold, 1]);
+        }
+        if (!links) segs.push([ax, ay, ax, ay - 1, ra + 1.5, ra + 1.5, fam, cold]);
+      }
+      // bin the spines by tile so each pixel tests only its own few
+      const BW = tx1 - tx0 + 5, BH = ty1 - ty0 + 5, bins = Array.from({ length: BW * BH }, () => []);
+      for (const s of segs) {
+        const r = Math.max(s[4], s[5]) + 2;
+        const bx0 = Math.floor((Math.min(s[0], s[2]) - r) / TS) - tx0 + 2, bx1 = Math.floor((Math.max(s[0], s[2]) + r) / TS) - tx0 + 2;
+        const by0 = Math.floor((Math.min(s[1], s[3]) - r) / TS) - ty0 + 2, by1 = Math.floor((Math.max(s[1], s[3]) + r) / TS) - ty0 + 2;
+        for (let by = Math.max(0, by0); by <= Math.min(BH - 1, by1); by++) for (let bx = Math.max(0, bx0); bx <= Math.min(BW - 1, bx1); bx++) bins[by * BW + bx].push(s);
+      }
+      let hs = null, hm = 0, ox = 0, oy = 0, ha = 1;
+      const Hf = (x0, y0) => {
+        // the crest wanders, and rises to summits and dips to saddles along its length
+        const x = x0 + (vn(x0, y0, 7, 73) - 0.5) * 6, y = y0 + (vn(x0, y0, 7, 74) - 0.5) * 5;
+        const bx = Math.floor(x / TS) - tx0 + 2, by = Math.floor(y / TS) - ty0 + 2;
+        if (bx < 0 || by < 0 || bx >= BW || by >= BH) return 0;
+        let best = 0; hs = null;
+        for (const s of bins[by * BW + bx]) {
+          const ex = s[2] - s[0], ey = s[3] - s[1], L2 = ex * ex + ey * ey;
+          let u = L2 ? ((x - s[0]) * ex + (y - s[1]) * ey) / L2 : 0; u = u < 0 ? 0 : u > 1 ? 1 : u;
+          // a summit over every tile's node, a saddle between: the range is a chain of peaks
+          const pk = s[8] ? 1 - u * 0.6 : Math.pow(Math.cos(Math.PI * u), 2), lw = 0.62 + 0.38 * pk;
+          const dx = x - s[0] - ex * u, dy = (y - s[1] - ey * u) * 1.15, r = (s[4] + (s[5] - s[4]) * u) * lw;
+          const h = (1 - Math.sqrt(dx * dx + dy * dy) / r) * (0.5 + 0.5 * pk);
+          if (h > best) { best = h; hs = s; ox = dx; oy = dy; }
+        }
+        hm = best;
+        if (best <= 0) return 0;
+        const A = vn(x0, y0, 6, 75), A2 = vn(x0, y0, 2.5, 76);
+        ha = A;
+        return Math.pow(best, 0.8) * (0.8 + 0.3 * A + 0.1 * A2) + (vn(x, y, 3.3, 70) - 0.5) * 0.1 * best;
+      };
+      const RAMP = [[P.rockO, P.rockD, P.rockM, P.rockL], [P.brownO, P.brownD, P.brownM, P.brownL]];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const wx = vx + x, wy = vy + y;
+        // the ground point this pixel shows, once the rock is lifted toward the viewer
+        let gy = wy, h = 0;
+        for (let it = 0; it < 4; it++) { h = Hf(wx, gy); gy = wy + LIFT * Math.max(0, h); }
+        if (hm <= 0.06 || h <= 0.02) continue;
+        const s = hs; if (!s) continue;
+        // which face: the side of the crest that looks north-west catches the light
+        const hmHere = hm, d = Math.hypot(ox, oy) || 1, face = -(ox * 0.8 + oy * 0.6) / d, cr = h > 0.82;
+        const gul = vn(wx * 3.2, gy * 0.5, 4, 72), rib = gul > 0.62, gully = gul < 0.3;
+        // the outline: where the next pixel down or across falls off the rock
+        let edge = false;
+        { Hf(wx, gy + 1.5); if (hm <= 0.06) edge = true; Hf(wx + 1, gy); if (hm <= 0.06) edge = true; Hf(wx - 1, gy); if (hm <= 0.06) edge = true; }
+        const R = RAMP[s[6]];
+        let c;
+        if (edge) c = R[0];
+        else if (s[7] && !s[6] && h > 0.78 && (face > -0.2 || h > 0.9)) c = face > 0 ? P.snow : P.snowS;
+        else if (cr) c = face > -0.3 ? R[3] : R[2];
+        else if (face > 0.2) c = gully ? R[2] : R[3];
+        else if (face > -0.1) c = gully ? R[1] : R[2];
+        else c = rib ? R[2] : gully || (hmHere < 0.28 && bayer(wx, wy) > 0.3) ? R[0] : R[1];
+        if (!land[(y + 1) * MW + x + 1] && h < 0.25) continue;
+        put((y * W + x) * 4, c);
+      }
+    }
     // woods, hills and mountains on top of the ground, sorted by their feet
     const items = [];
     const gx0 = Math.floor((vx - 20) / 5), gx1 = Math.ceil((vx + W + 4) / 5), gy0 = Math.floor((vy - 20) / 5), gy1 = Math.ceil((vy + H + 4) / 5);
@@ -1362,6 +1452,7 @@
         if (hash(tx, ty, 34) < 0.55) { const h2 = hk + 'b', y2 = y0 + 9 + Math.floor(hash(tx, ty, 35) * 3); items.push([y2 + 4, h2, x0 + Math.floor(hash(tx, ty, 36) * 9), y2, hash(tx, ty, 37) < 0.5]); }
       } else {
         if (b === SALT) { const s = SPR.mesa; items.push([y0 + 13, 'mesa', x0 + 2 + Math.floor(hash(tx, ty, 37) * 3), y0 + 9 - Math.floor(hash(tx, ty, 39) * 3), hash(tx, ty, 38) < 0.5]); continue; }
+        continue; // peaks are drawn above as one connected range
         const fam = (b === WASTES || b === FUNGAL) ? 'pkB' : SNOW[i] ? 'pkS' : 'pk';
         // a hill fort keeps its brow clear: no peak leans onto it from next door
         const nearFort = [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]].find(([dx, dy]) => HILLFORT.has(tIdx(tx + dx, ty + dy)));
