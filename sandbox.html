@@ -1142,6 +1142,12 @@
       for the 1280px canvas; use documentElement.clientWidth + max-width.
     - Test scripts (play2.js all powers x 6 years, paths.js, click.js, big.js)
       were in the scratchpad; rewrite on demand via __api hooks.
+  [2026-12-22] Freeholds on phones (Joe plays/checks on his phone between
+  other things). Upright it is too small to use; sideways it now fills the
+  screen (canvas ~541x338 css px on an iPhone 13). Touch: first tap = what
+  hover shows, second tap acts; a stepping pad with F in the map's corner.
+  Equilateral pad triangles read backwards on diagonals: use stem arrows.
+  A real phone layout (drawer panel, bigger text) was offered, not built.
 -->
   <style>
     @font-face { font-family: 'VT323'; src: url('resources/fonts/vt323-latin-400-normal.woff2') format('woff2'); }
@@ -1158,7 +1164,7 @@
 <body>
   <!-- Freeholds, milestones 1 to 3 (2026-12-17): found, grow, build and trade. Design: freeholds/DESIGN.md -->
   <div id="wrap"><canvas id="scr" width="1280" height="800"></canvas></div>
-  <p id="note">Freeholds, milestones 1 to 3: found, grow, build and trade. Choose a power; your cart waits outside its capital. Click a tile to drive there, or step with the number pad (roads are quick; woods, hills and marsh slow; mountains closed to carts). Hovering land with a cart selected shows what a freehold there would work. Press <b>Found a freehold here</b> (or F). In the freehold, pick a soul, then a tile or a building; click a worked tile again to change its good. Choose what to raise; carpenters turn timber into the works that pay for it. Load goods into a cart at the gate and drive it to your capital to sell them; the market sells carts, bread and settlers, and the Crown takes its cut. <b>Enter</b> ends the month, <b>Esc</b> closes a screen. The game saves itself in this browser.</p>
+  <p id="note">Freeholds, milestones 1 to 3: found, grow, build and trade. Choose a power; your cart waits outside its capital. Click a tile to drive there, or step with the number pad (roads are quick; woods, hills and marsh slow; mountains closed to carts). Hovering land with a cart selected shows what a freehold there would work. Press <b>Found a freehold here</b> (or F). In the freehold, pick a soul, then a tile or a building; click a worked tile again to change its good. Choose what to raise; carpenters turn timber into the works that pay for it. Load goods into a cart at the gate and drive it to your capital to sell them; the market sells carts, bread and settlers, and the Crown takes its cut. <b>Enter</b> ends the month, <b>Esc</b> closes a screen. On a phone or tablet: tap a tile to see what the cursor would show, tap it again to act; the pad in the map's corner steps the cart, and its F founds. Turn a phone sideways. The game saves itself in this browser.</p>
 
   <script src="resources/berynian.js"></script>
   <script>
@@ -2017,12 +2023,27 @@
     if (G.started && !S.open && !S.market && G.news.length && !S.newsSeen) drawNews();
     ctx.restore();
     drawBar(); drawPanel();
+    if (G.started && TOUCH && S.sel && !modal()) drawPad();
     if (G.started && S.open) { drawHold(S.open); if (S.choose) drawChooser(S.open); }
     if (G.started && S.market) drawMarket(S.market);
     if (S.raise) drawRaise();
     if (!G.started) drawStart();
   }
 
+  // on touch screens: a stepping pad for the selected cart, in the map's lower left corner, with Found in the middle
+  function drawPad() {
+    const B = 22, x0 = 6, y0 = MAPY + MAPH - 3 * B - 8;
+    ctx.fillStyle = 'rgba(29,28,26,0.55)'; ctx.fillRect(x0 - 3, y0 - 3, 3 * B + 6, 3 * B + 6);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+      const x = x0 + c * B, y = y0 + r * B, dx = c - 1, dy = r - 1;
+      ctx.fillStyle = T.well; ctx.fillRect(x + 1, y + 1, B - 2, B - 2);
+      if (!dx && !dy) { txt('F', x + B / 2 - tw('F', 10) / 2, y + 6, T.on, 10, { glow: 1 }); HITS.push({ x, y, w: B, h: B, fn: () => found(S.sel) }); continue; }
+      const d = D8.findIndex(v => v[0] === dx && v[1] === dy), cx = x + B / 2, cy = y + B / 2, l = Math.hypot(dx, dy), ux = dx / l, uy = dy / l;
+      ctx.strokeStyle = ctx.fillStyle = T.ink; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(cx - ux * 6, cy - uy * 6); ctx.lineTo(cx + ux * 2, cy + uy * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + ux * 7, cy + uy * 7); ctx.lineTo(cx + ux * 1 - uy * 4, cy + uy * 1 + ux * 4); ctx.lineTo(cx + ux * 1 + uy * 4, cy + uy * 1 - ux * 4); ctx.fill();
+      HITS.push({ x, y, w: B, h: B, fn: () => step(d) });
+    }
+  }
   function drawBar() {
     ctx.fillStyle = T.bar; ctx.fillRect(0, 0, 640, MAPY);
     const f = F().bar; let x = 7;
@@ -2087,7 +2108,7 @@
       if (sp.length && room()) y = row(y, 'Special', [...new Set(sp.map(s => s.n))].join(', '), T.on);
       const nat = ring(site[0], site[1]).filter(j => NATIVE.has(j)).length;
       if (nat && room()) y = row(y, 'Others’ land', `${nat} of 9 tiles`, T.bad);
-      if (room()) { txt('Drive there and press F to found.', PANX + 6, y, T.on, f); y += F().line; }
+      if (room()) { txt(TOUCH ? 'Tap again to drive there.' : 'Drive there and press F to found.', PANX + 6, y, T.on, f); y += F().line; }
     } else if (S.sel) {
       const u = S.sel; y = section(y, u.souls ? 'Cart of ' + POWERS[PLAYER] : 'Cart and carter');
       y = row(y, 'Souls riding', `${u.souls} of ${RIDERS}`); y = row(y, 'Provisions', u.souls ? `${u.prov}, ${Math.floor(u.prov / u.souls)} months` : u.prov);
@@ -2097,7 +2118,7 @@
       if (why) { for (const l of wrap(why, f, 148)) { txt(l, PANX + 6, y, T.bad, f); y += F().line; } }
       if (atCapital(u) && y < MAPY + MAPH - 54) { button('Trade at the market', PANX + 6, y + 2, 148, () => { S.market = u; frame(); }); y += 17; }
       const h = holdAt(u.tx, u.ty); if (h && y < MAPY + MAPH - 54) { button('Open ' + h.name, PANX + 6, y + 2, 148, () => { S.open = h; frame(); }); y += 17; }
-      if (room(2)) { for (const l of wrap('Click the map to drive; the number pad steps one tile.', f, 148)) { txt(l, PANX + 6, y, T.muted, f); y += F().line; } }
+      if (room(2)) { for (const l of wrap(TOUCH ? 'Tap a tile to look, tap again to drive; the pad steps one tile.' : 'Click the map to drive; the number pad steps one tile.', f, 148)) { txt(l, PANX + 6, y, T.muted, f); y += F().line; } }
     }
     if (S.tile && room(3)) {
       const [tx, ty] = S.tile, i = tIdx(tx, ty);
@@ -2370,6 +2391,13 @@
     return best;
   }
   const modal = () => S.open || S.market || S.raise;
+  let TOUCH = window.matchMedia && matchMedia('(pointer: coarse)').matches; // phones and tablets: tap to look, tap again to act
+  function step(d) {
+    const u = S.sel; if (!u) return; const a = u.ty * TW + u.tx, c = stepCost(a, d);
+    if (!isFinite(c)) return say('The cart cannot go that way.');
+    if (u.moves <= 1e-6) return say('The cart has used its moves this month.');
+    drive(u, [[tIdx(u.tx + D8[d][0], u.ty + D8[d][1]), d]]); centreOn(u.tx, u.ty);
+  }
   function arrive(u) { // a cart that ends its road at a freehold or the capital opens it
     if (u.path.length) return;
     const h = holdAt(u.tx, u.ty); if (h) { S.open = h; S.gate = G.carts.filter(c => c.tx === h.tx && c.ty === h.ty).indexOf(u); }
@@ -2382,6 +2410,7 @@
   }
   scr.addEventListener('pointerdown', e => {
     const [cx, cy] = toL(e);
+    if (e.pointerType === 'touch' && !TOUCH) { TOUCH = true; frame(); }
     for (let n = HITS.length - 1; n >= 0; n--) { const b = HITS[n]; if (cx >= b.x && cx < b.x + b.w && cy >= b.y && cy < b.y + b.h) { b.fn(); return; } }
     if (!G.started || modal()) return;
     if (cx >= PANX) {
@@ -2395,7 +2424,8 @@
   });
   scr.addEventListener('pointermove', e => {
     const [cx, cy] = toL(e);
-    if (drag) { const dx = cx - drag.x, dy = cy - drag.y; if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true; S.vx = drag.vx - dx; S.vy = drag.vy - dy; clampView(); dirty = true; return; }
+    if (drag) { const dx = cx - drag.x, dy = cy - drag.y; if (Math.abs(dx) + Math.abs(dy) > (e.pointerType === 'mouse' ? 2 : 7)) drag.moved = true; S.vx = drag.vx - dx; S.vy = drag.vy - dy; clampView(); dirty = true; return; }
+    if (e.pointerType !== 'mouse') return;
     if (cx < PANX && cy >= MAPY && !modal()) { S.hover = pick(cx, cy); S.tile = [Math.floor((cx + S.vx) / TS), Math.floor((cy - MAPY + S.vy) / TS)]; } else { S.hover = null; S.tile = null; }
     frame();
   });
@@ -2404,7 +2434,9 @@
     if (!drag.moved) {
       const p = pick(cx, cy), tx = Math.floor((cx + S.vx) / TS), ty = Math.floor((cy - MAPY + S.vy) / TS);
       const cart = G.carts.find(u => u.tx === tx && u.ty === ty), h = holdAt(tx, ty) || (p && p.souls ? p : null);
-      if (h) { S.open = h; S.pick = null; if (cart) { S.sel = cart; S.gate = 0; } centreOn(h.tx, h.ty); }
+      const look = e.pointerType !== 'mouse' && !h && !cart && !(S.tile && S.tile[0] === tx && S.tile[1] === ty);
+      if (look) { S.tile = [tx, ty]; S.hover = p; if (S.sel && !p) say('Tap again to drive there.'); }
+      else if (h) { S.open = h; S.pick = null; if (cart) { S.sel = cart; S.gate = 0; } centreOn(h.tx, h.ty); }
       else if (cart && cart !== S.sel) S.sel = cart;
       else if (cart && atCapital(cart)) S.market = cart;
       else if (S.sel && tIdx(tx, ty) >= 0 && !(tx === S.sel.tx && ty === S.sel.ty)) {
@@ -2415,7 +2447,7 @@
     }
     drag = null; scr.style.cursor = 'grab'; frame();
   });
-  scr.addEventListener('pointerleave', () => { if (!drag) { S.hover = null; S.tile = null; frame(); } });
+  scr.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; if (!drag) { S.hover = null; S.tile = null; frame(); } });
   const PAD = { 8: 0, 9: 1, 6: 2, 3: 3, 2: 4, 1: 5, 4: 6, 7: 7 };
   window.addEventListener('keydown', e => {
     const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -2427,15 +2459,11 @@
     const u = S.sel; if (!u) return;
     if (e.key === 'f' || e.key === 'F') found(u);
     if (e.key === ' ') { advance(u); arrive(u); save(); frame(); e.preventDefault(); }
-    if (e.key in PAD) { // the number pad steps one tile, as the old games did
-      const d = PAD[e.key], a = u.ty * TW + u.tx, c = stepCost(a, d);
-      if (!isFinite(c)) return say('The cart cannot go that way.');
-      if (u.moves <= 1e-6) return say('The cart has used its moves this month.');
-      drive(u, [[tIdx(u.tx + D8[d][0], u.ty + D8[d][1]), d]]); centreOn(u.tx, u.ty); e.preventDefault();
-    }
+    if (e.key in PAD) { step(PAD[e.key]); e.preventDefault(); } // the number pad steps one tile, as the old games did
   });
   function fitCanvas() {
-    const aw = Math.min(window.innerWidth, document.documentElement.clientWidth || 1e9) - 8, ah = window.innerHeight - 80; let s = Math.min(aw / 1280, ah / 800, 1.5); s = Math.max(s, 0.25);
+    const short = window.innerHeight < 560; document.getElementById('wrap').style.padding = short ? '2px 0' : '';
+    const aw = Math.min(window.innerWidth, document.documentElement.clientWidth || 1e9) - (short ? 4 : 8), ah = window.innerHeight - (short ? 4 : 80); let s = Math.min(aw / 1280, ah / 800, 1.5); s = Math.max(s, 0.25);
     scr.style.width = Math.round(1280 * s) + 'px'; scr.style.height = Math.round(800 * s) + 'px';
   }
   window.addEventListener('resize', fitCanvas);
