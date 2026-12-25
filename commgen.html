@@ -26,34 +26,54 @@
     #abilities-display { flex-basis: 100%; font-family: var(--es-f-num); font-variant-numeric: lining-nums tabular-nums; }
     #abilities-display:empty { display: none; }
 
-    /* The character card: two columns like a sheet, name and traits full width */
+    /* The character sheet: vital numbers, then abilities beside belongings */
     .output {
       margin-top: 1.5rem; padding: 1.25rem 1.5rem; text-align: left;
       border: 1px solid var(--es-rule-strong); border-radius: calc(var(--es-radius) * 0.8); background: var(--es-well);
-      column-count: 2; column-gap: 2rem; column-rule: 1px solid var(--es-rule);
     }
-    .output h2, .output .fancy-divider, .output hr, #charTraits { column-span: all; }
     .output h2 { text-align: center; color: var(--es-copper); margin: 0; }
-    .output > div { break-inside: avoid; margin-bottom: 1rem; line-height: 1.5; }
+    .output h3 { margin: 1rem 0 0.3rem; font-size: 1.05rem; color: var(--es-copper); border-bottom: 1px solid var(--es-rule); }
+    .output p { margin: 0.3rem 0; line-height: 1.45; }
+    .output ul { margin: 0; padding-left: 1.1rem; }
+    .output li { margin: 0.15rem 0; }
     .output strong { color: var(--es-head); }
-    #charAbilityScores { font-family: var(--es-f-num); font-variant-numeric: lining-nums tabular-nums; }
-    .output hr { border: none; border-top: 1px solid var(--es-rule-strong); margin: 0.5rem 0 0; }
-    #charTraits h3 { margin: 0.5rem 0 0.4rem; color: var(--es-copper); }
-    #charTraits ul { margin: 0; padding-left: 1.2rem; }
-    #charTraits li { margin: 0.25rem 0; font-style: italic; }
-    @media (max-width: 640px) { .output { column-count: 1; } }
+    .output .sub { text-align: center; font-style: italic; color: var(--es-muted); }
+    .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.5rem; margin: 1rem 0; }
+    .stat { text-align: center; padding: 0.4rem 0.2rem; border: 1px solid var(--es-rule-strong); border-radius: 6px; }
+    .stat b { display: block; font-family: var(--es-f-num); font-size: 1.5rem; line-height: 1.2; color: var(--es-head); }
+    .stat span { font-size: 0.78rem; color: var(--es-muted); }
+    .columns { display: grid; grid-template-columns: 2fr 3fr; gap: 1.5rem; }
+    .columns > div > h3:first-child { margin-top: 0; }
+    .ability { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0; border-bottom: 1px solid var(--es-rule); }
+    .ability .score { flex: 0 0 5.5rem; text-align: center; font-family: var(--es-f-num); }
+    .ability .score span { display: block; font-size: 0.78rem; color: var(--es-muted); }
+    .ability .score b { font-size: 1.5rem; line-height: 1.1; color: var(--es-head); }
+    .ability .score small { display: block; color: var(--es-muted); }
+    .ability ul { flex: 1; list-style: none; padding: 0; font-size: 0.92rem; }
+    .ability li { margin: 0; }
+    .ability li b { float: right; font-family: var(--es-f-num); }
+    .ability .known { color: var(--es-head); font-weight: 700; }
+    .output .traits { list-style: none; padding: 0; font-style: italic; }
+    @media (max-width: 640px) {
+      .output { padding: 1rem; }
+      .stats { grid-template-columns: repeat(3, 1fr); }
+      .columns { grid-template-columns: 1fr; gap: 0.5rem; }
+    }
 
     #printButton, #downloadPdfButton { display: none; }
     .footer { margin-top: 2.5rem; font-size: 0.85rem; color: var(--es-muted); text-align: center; }
     .footer h3 { font-size: 1rem; }
     .footer a { color: var(--es-link); }
 
-    /* Print: only the character card, plain ink on white */
+    /* Print: only the character sheet, plain ink on one white page */
     @media print {
-      #downloadPdfButton { display: none !important; }
-      body * { visibility: hidden !important; }
-      #output, #output * { visibility: visible !important; color: #000 !important; }
-      #output { position: absolute; left: 0; top: 0; width: 100%; background: #fff !important; border: none; }
+      @page { size: A4; margin: 12mm; }
+      body.es::before, .es-trail, .es-legal, .footer, .container > *:not(#output) { display: none !important; }
+      body.es, body.es .container { display: block; min-height: 0; margin: 0; padding: 0; max-width: none; background: #fff !important; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+      #output { margin: 0; padding: 0; background: #fff !important; border: none; font-size: 10pt; }
+      #output * { color: #000 !important; }
+      .stats { grid-template-columns: repeat(6, 1fr); }
+      .columns { grid-template-columns: 2fr 3fr; gap: 1.5rem; }
     }
   </style>
 </head>
@@ -72,7 +92,8 @@
 
   
   <p>
-    Generate a “level 0” or “level 0.5” commoner.
+    Roll up a level 0 commoner: an honest trade, a tool to swing, and a trouble or two.<br/>
+    Full Random does it all at once. Or fill in what you like, and leave the rest to fate.
   </p>
   
   <!-- CHARACTER CREATION FORM -->
@@ -80,14 +101,14 @@
     <!-- Character Name -->
     <div>
       <label for="name-input">Name:</label>
-      <input type="text" id="name-input" placeholder="Enter or randomise" />
+      <input type="text" id="name-input" placeholder="Leave empty for a random name" />
       <button class="button" onclick="randomName()">Random</button>
     </div>
     <!-- Race Selection -->
     <div>
       <label for="race-select">Race:</label>
       <select id="race-select">
-        <option value="">-- Choose --</option>
+        <option value="">Any (random)</option>
       </select>
       <button class="button" onclick="randomRace()">Random</button>
     </div>
@@ -95,17 +116,9 @@
     <div>
       <label for="background-select">Background:</label>
       <select id="background-select">
-        <option value="">-- Choose --</option>
+        <option value="">Any (random)</option>
       </select>
       <button class="button" onclick="randomBackground()">Random</button>
-    </div>
-    <!-- Level Selection -->
-    <div>
-      <label for="level-select">Level:</label>
-      <select id="level-select">
-        <option value="0">0 (True Commoner)</option>
-        <option value="0.5">0.5 (Slightly Skilled)</option>
-      </select>
     </div>
     <!-- Ability Scores -->
     <div>
@@ -122,19 +135,8 @@
   </div>
   
   <!-- OUTPUT -->
-  <div id="output" class="output" style="display: none;">
-    <h2 id="charName" style="margin-top: 0;"></h2>
-    <div class="fancy-divider"></div>
-    <div id="charRace"></div>
-    <div id="charBackground"></div>
-    <div id="charAbilityScores"></div>
-    <div id="charProficiencies"></div>
-    <div id="charLanguages"></div>
-    <div id="charEquipment"></div>
-    <hr/>
-    <div id="charTraits" style="margin-top:1rem;"></div>
-  </div>
-  
+  <div id="output" class="output" style="display: none;"></div>
+
   <!-- PRINT BUTTON -->
   <button class="button" id="printButton" onclick="window.print()">Print</button>
   <button class="button" id="downloadPdfButton" onclick="downloadCharacterPDF()">Download PDF</button>
@@ -158,6 +160,7 @@
   </div>
 </div>
 
+<script src="resources/commoner-pdf-fonts.js"></script>
 <script>
   // ---------- Global Arrays and Constants ----------
   let FIRST_NAMES = [];
@@ -293,9 +296,9 @@
       speed: 25,
       features: [
         "Darkvision (60 ft)",
-        "Dwarven Resilience (adv. on poison saves)",
-        "Dwarven Combat Training",
-        "Stonecunning"
+        "Dwarven Resilience (adv. on poison saves, resist poison)",
+        "Dwarven Combat Training (axes and hammers)",
+        "Stonecunning (reads the history of stonework)"
       ],
       languages: ["Common", "Dwarvish"]
     },
@@ -307,7 +310,7 @@
         "Darkvision (60 ft)",
         "Keen Senses (proficiency in Perception)",
         "Fey Ancestry (adv. on charm saves)",
-        "Trance"
+        "Trance (4 hours of rest instead of 8)"
       ],
       languages: ["Common", "Elvish"]
     },
@@ -318,7 +321,7 @@
       features: [
         "Lucky (reroll 1s on attack/ability/saving throws)",
         "Brave (adv. on fear saves)",
-        "Halfling Nimbleness"
+        "Halfling Nimbleness (moves through larger folk)"
       ],
       languages: ["Common", "Halfling"]
     },
@@ -367,8 +370,9 @@
       speed: 30,
       features: [
         "Darkvision (60 ft)",
-        "Relentless Endurance (once per long rest)",
-        "Savage Attacks"
+        "Relentless Endurance (once per long rest, drop to 1 hit point instead of 0)",
+        "Savage Attacks (one extra weapon die on a melee critical)",
+        "Menacing (proficiency in Intimidation)"
       ],
       languages: ["Common", "Orc"]
     },
@@ -379,17 +383,24 @@
       features: [
         "Darkvision (60 ft)",
         "Hellish Resistance (resist fire)",
-        "Infernal Legacy"
+        "Infernal Legacy (the thaumaturgy cantrip)"
       ],
       languages: ["Common", "Infernal"]
     }
   ];
   
   // ---------- Backgrounds ----------
+  // key: the two abilities the background leans on; the best two rolls go there.
+  // hitDie: 4 for desk and parlour, 6 for most, 8 for hard labour and arms.
+  // tools: what they are trained in ("*" = random artisan's tools).
+  // armour: one letter is drawn, see ARMOURS (N none, P padded, A apron, L leather, H hide).
+  const IMPROVISED = "Improvised"; // grabbed in a panic: no training, no bonus to hit
   const BACKGROUNDS = [
     {
       name: "Acolyte",
       skillProficiencies: ["Insight", "Religion"],
+      key: ["WIS", "CHA"], hitDie: 6, tools: "Calligrapher's supplies",
+      weapons: ["Quarterstaff", "Brass Handbell", "Club"], armour: "NNP",
       languages: ["Two of your choice"],
       equipment: [
         "Holy symbol",
@@ -406,6 +417,8 @@
     {
       name: "Criminal/Spy",
       skillProficiencies: ["Deception", "Stealth"],
+      key: ["DEX", "CHA"], hitDie: 6, tools: "Thieves' tools",
+      weapons: ["Dagger", "Shortsword", "Light Crossbow", IMPROVISED], armour: "NLL",
       equipment: [
         "Crowbar",
         "Set of dark common clothes including hood",
@@ -418,6 +431,8 @@
     {
       name: "Folk Hero",
       skillProficiencies: ["Animal Handling", "Survival"],
+      key: ["CON", "WIS"], hitDie: 8, tools: "*",
+      weapons: ["Sickle", "Club", "Spear", IMPROVISED], armour: "NPLH",
       equipment: [
         "Set of artisan's tools (one of your choice)",
         "Shovel",
@@ -432,6 +447,8 @@
     {
       name: "Guild Artisan (Guild Merchant)",
       skillProficiencies: ["Insight", "Persuasion"],
+      key: ["INT", "CHA"], hitDie: 6, tools: "*",
+      weapons: ["Mallet", "Dagger", "Walking Stick"], armour: "NPA",
       languages: ["One of your choice"],
       equipment: [
         "Set of artisan's tools (one of your choice)",
@@ -446,6 +463,8 @@
     {
       name: "Hermit",
       skillProficiencies: ["Medicine", "Religion"],
+      key: ["WIS", "CON"], hitDie: 6, tools: "Herbalism kit",
+      weapons: ["Quarterstaff", "Walking Stick", "Sling"], armour: "NNPH",
       equipment: [
         "Scroll case stuffed with study notes or prayers",
         "Winter blanket",
@@ -460,6 +479,8 @@
     {
       name: "Noble",
       skillProficiencies: ["History", "Persuasion"],
+      key: ["CHA", "INT"], hitDie: 6, tools: "Gaming set",
+      weapons: ["Dress Sword", "Dagger", "Walking Stick"], armour: "NNL",
       equipment: [
         "Set of fine clothes",
         "Signet ring",
@@ -473,6 +494,8 @@
     {
       name: "Outlander",
       skillProficiencies: ["Athletics", "Survival"],
+      key: ["STR", "WIS"], hitDie: 8, tools: "Musical instrument",
+      weapons: ["Spear", "Handaxe", "Club"], armour: "LHH",
       languages: ["One of your choice"],
       equipment: [
         "Staff",
@@ -488,6 +511,8 @@
     {
       name: "Sage",
       skillProficiencies: ["Arcana", "History"],
+      key: ["INT", "WIS"], hitDie: 4, tools: "Calligrapher's supplies",
+      weapons: ["Club", "Dagger"], armour: "N",
       equipment: [
         "Bottle of black ink",
         "Quill",
@@ -503,6 +528,8 @@
     {
       name: "Mage",
       skillProficiencies: ["Arcana", "History"],
+      key: ["INT", "WIS"], hitDie: 4, tools: "Alchemist's supplies",
+      weapons: ["Arcane Bolt (staff)"], armour: "N",
       equipment: [
         "Quarterstaff (arcane focus for Mage Bolt)",
         "Spellbook or arcane notes",
@@ -510,12 +537,14 @@
         "Belt pouch containing 10 gp"
       ],
       feature: "Arcane Initiate",
-      featureDesc: "You’ve begun to tap into magic, channeling an arcane bolt through your staff instead of physical attacks.",
+      featureDesc: "You’ve begun to tap into magic, channelling an arcane bolt through your staff instead of physical attacks.",
       nicknames: ["Arc", "Wizard", "Spark", "Boom", "Focus"]
     },
     {
       name: "Sailor",
       skillProficiencies: ["Athletics", "Perception"],
+      key: ["STR", "DEX"], hitDie: 8, tools: "Navigator's tools",
+      weapons: ["Belaying Pin", "Boathook", "Dagger"], armour: "NNP",
       equipment: [
         "Belaying pin (club)",
         "50 feet of silk rope",
@@ -530,6 +559,8 @@
     {
       name: "Soldier",
       skillProficiencies: ["Athletics", "Intimidation"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Gaming set",
+      weapons: ["Spear", "Shortsword", "Handaxe"], armour: "PLH",
       equipment: [
         "Insignia of rank",
         "Trophy from a fallen enemy",
@@ -544,6 +575,8 @@
     {
       name: "Urchin",
       skillProficiencies: ["Sleight of Hand", "Stealth"],
+      key: ["DEX", "WIS"], hitDie: 4, tools: "Thieves' tools",
+      weapons: ["Dagger", "Sling", IMPROVISED], armour: "N",
       equipment: [
         "Small knife",
         "City map",
@@ -559,6 +592,8 @@
     {
       name: "Tanner",
       skillProficiencies: ["Survival", "Nature"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Leatherworker's tools",
+      weapons: ["Skinning Knife", "Club"], armour: "ALH",
       languages: [],
       equipment: [
         "Small set of tanning tools",
@@ -574,6 +609,8 @@
     {
       name: "Alchemist",
       skillProficiencies: ["Arcana", "Medicine"],
+      key: ["INT", "DEX"], hitDie: 4, tools: "Alchemist's supplies",
+      weapons: ["Heavy Pestle", "Dagger"], armour: "NA",
       languages: [],
       equipment: [
         "Alchemist’s kit (flasks, mortar & pestle)",
@@ -588,6 +625,8 @@
     {
       name: "Miner",
       skillProficiencies: ["Athletics", "Perception"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Mason's tools",
+      weapons: ["Pickaxe", "Sledgehammer"], armour: "NPL",
       languages: [],
       equipment: [
         "Pickaxe",
@@ -603,6 +642,8 @@
     {
       name: "Beast Tamer",
       skillProficiencies: ["Animal Handling", "Nature"],
+      key: ["WIS", "CHA"], hitDie: 8, tools: "Leatherworker's tools",
+      weapons: ["Whip", "Club", "Spear"], armour: "PLH",
       languages: [],
       equipment: [
         "Length of rope",
@@ -618,6 +659,8 @@
     {
       name: "Chandler",
       skillProficiencies: ["Persuasion", "Investigation"],
+      key: ["DEX", "CHA"], hitDie: 6, tools: "Chandler's tools",
+      weapons: ["Candlestick", "Kitchen Knife"], armour: "NNA",
       languages: [],
       equipment: [
         "Block of wax",
@@ -633,6 +676,8 @@
     {
       name: "Cooper",
       skillProficiencies: ["History", "Sleight of Hand"],
+      key: ["STR", "DEX"], hitDie: 8, tools: "Cooper's tools",
+      weapons: ["Mallet", "Drawknife"], armour: "NA",
       languages: [],
       equipment: [
         "Cooper’s hammer and iron hoops",
@@ -646,7 +691,9 @@
     },
     {
       name: "Cartwright",
-      skillProficiencies: ["Carpenter’s Tools", "History"],
+      skillProficiencies: ["Athletics", "History"],
+      key: ["STR", "INT"], hitDie: 8, tools: "Carpenter's tools",
+      weapons: ["Mallet", "Handaxe"], armour: "NNA",
       languages: [],
       equipment: [
         "Woodworking toolkit",
@@ -661,6 +708,8 @@
     {
       name: "Scribe",
       skillProficiencies: ["History", "Investigation"],
+      key: ["INT", "DEX"], hitDie: 4, tools: "Calligrapher's supplies",
+      weapons: ["Penknife", "Heavy Ledger"], armour: "N",
       languages: ["One of your choice"],
       equipment: [
         "Quill and jar of ink",
@@ -676,6 +725,8 @@
     {
       name: "Glassblower",
       skillProficiencies: ["Arcana", "Perception"],
+      key: ["CON", "DEX"], hitDie: 6, tools: "Glassblower's tools",
+      weapons: ["Blowpipe Iron", "Tongs"], armour: "NA",
       languages: [],
       equipment: [
         "Glassblowing pipe",
@@ -691,6 +742,8 @@
     {
       name: "Jeweller",
       skillProficiencies: ["Insight", "Sleight of Hand"],
+      key: ["DEX", "INT"], hitDie: 4, tools: "Jeweller's tools",
+      weapons: ["Awl", "Dagger"], armour: "N",
       languages: [],
       equipment: [
         "Loupe or magnifying lens",
@@ -704,7 +757,9 @@
     },
     {
       name: "Shipwright",
-      skillProficiencies: ["Athletics", "Carpenter’s Tools"],
+      skillProficiencies: ["Athletics", "Investigation"],
+      key: ["STR", "INT"], hitDie: 8, tools: "Carpenter's tools",
+      weapons: ["Mallet", "Handaxe"], armour: "NP",
       languages: [],
       equipment: [
         "Small mallet and chisel",
@@ -719,6 +774,8 @@
     {
       name: "Bowyer/Fletcher",
       skillProficiencies: ["Nature", "Perception"],
+      key: ["DEX", "WIS"], hitDie: 6, tools: "Woodcarver's tools",
+      weapons: ["Shortbow", "Drawknife"], armour: "NPL",
       languages: [],
       equipment: [
         "Bundle of feathers and arrow shafts",
@@ -733,6 +790,8 @@
     {
       name: "Cobbler",
       skillProficiencies: ["Sleight of Hand", "Insight"],
+      key: ["DEX", "WIS"], hitDie: 6, tools: "Cobbler's tools",
+      weapons: ["Awl", "Mallet"], armour: "NNA",
       languages: [],
       equipment: [
         "Cobbler’s kit (awl, hammer, patches)",
@@ -747,6 +806,8 @@
     {
       name: "Farmer",
       skillProficiencies: ["Animal Handling", "Nature"],
+      key: ["CON", "STR"], hitDie: 8, tools: "Gardening tools",
+      weapons: ["Pitchfork", "Sickle", "Scythe", "Hoe"], armour: "NNP",
       languages: [],
       equipment: [
         "Hoe or sickle",
@@ -757,11 +818,13 @@
       ],
       feature: "Local Harvest",
       featureDesc: "You know how to grow and gather crops, earning respect among rural folk.",
-      nicknames: ["Seed", "Haystack", "Plow", "Row", "Scythe"]
+      nicknames: ["Seed", "Haystack", "Plough", "Row", "Scythe"]
     },
     {
       name: "Fisher",
       skillProficiencies: ["Survival", "Perception"],
+      key: ["WIS", "CON"], hitDie: 8, tools: "Vehicles (water)",
+      weapons: ["Boathook", "Gutting Knife", "Fishing Spear"], armour: "NNP",
       languages: [],
       equipment: [
         "Simple fishing rod or hand line",
@@ -777,6 +840,8 @@
     {
       name: "Mercenary Captain",
       skillProficiencies: ["Athletics", "Persuasion"],
+      key: ["STR", "CHA"], hitDie: 8, tools: "Gaming set",
+      weapons: ["Shortsword", "Spear", "Handaxe"], armour: "LLH",
       languages: ["One of your choice"],
       equipment: [
         "Finely maintained military uniform",
@@ -791,6 +856,8 @@
     {
       name: "Courtier",
       skillProficiencies: ["Persuasion", "Insight"],
+      key: ["CHA", "INT"], hitDie: 4, tools: "Gaming set",
+      weapons: ["Dagger", "Dress Sword"], armour: "N",
       languages: ["Latin", "One of your choice"],
       equipment: [
         "Finely tailored court attire",
@@ -805,6 +872,8 @@
     {
       name: "Cartographer",
       skillProficiencies: ["Survival", "History"],
+      key: ["INT", "WIS"], hitDie: 6, tools: "Cartographer's tools",
+      weapons: ["Club", "Handaxe", IMPROVISED], armour: "NPL",
       languages: ["One of your choice"],
       equipment: [
         "Traveller's clothes",
@@ -819,6 +888,8 @@
     {
       name: "Gunsmith",
       skillProficiencies: ["Sleight of Hand", "Investigation"],
+      key: ["DEX", "INT"], hitDie: 6, tools: "Gunsmith's tools",
+      weapons: ["Flintlock Pistol", "Dagger", IMPROVISED], armour: "NAL",
       languages: ["One of your choice"],
       equipment: [
         "Artisan's tools for firearms",
@@ -833,6 +904,8 @@
     {
       name: "Contractor",
       skillProficiencies: ["Athletics", "Investigation"],
+      key: ["STR", "INT"], hitDie: 8, tools: "Carpenter's tools",
+      weapons: ["Club", "Handaxe", IMPROVISED], armour: "NPA",
       languages: [],
       equipment: [
         "Carpenter's tools",
@@ -848,6 +921,8 @@
     {
       name: "Store Clerk",
       skillProficiencies: ["Persuasion", "Investigation"],
+      key: ["CHA", "INT"], hitDie: 6, tools: "Weights and measures",
+      weapons: ["Club", IMPROVISED], armour: "NNA",
       languages: [],
       equipment: [
         "Shopkeeper's apron",
@@ -863,6 +938,8 @@
     {
       name: "Customer Service Worker",
       skillProficiencies: ["Persuasion", "Insight"],
+      key: ["CHA", "WIS"], hitDie: 6, tools: "*",
+      weapons: [IMPROVISED], armour: "NNP",
       languages: [],
       equipment: [
         "Serving apron",
@@ -878,6 +955,8 @@
     {
       name: "Wealthy Merchant",
       skillProficiencies: ["Persuasion", "Insight"],
+      key: ["CHA", "INT"], hitDie: 6, tools: "Weights and measures",
+      weapons: ["Dagger", "Club", "Walking Stick"], armour: "NNP",
       languages: ["One of your choice"],
       equipment: [
         "Ledger of business dealings",
@@ -888,20 +967,1074 @@
       feature: "Trade Connections",
       featureDesc: "Your extensive network secures fair prices and safe passage; merchants and officials are inclined to assist you.",
       nicknames: ["Trader", "Broker", "Ledger", "Stonks", "Goldfinger"]
+    },
+
+    // ----- Food, Drink and Market -----
+    {
+      name: "Baker",
+      skillProficiencies: ["Persuasion", "Insight"],
+      key: ["CON", "DEX"], hitDie: 6, tools: "Cook's utensils",
+      weapons: ["Rolling Pin", "Baker's Peel"], armour: "NA",
+      equipment: ["Flour-dusted apron", "Crock of living sourdough", "Two loaves, still warm", "Belt pouch containing 6 gp"],
+      feature: "First Awake",
+      featureDesc: "You rise before the whole town and know who came home late, by which door, and in what condition.",
+      nicknames: ["Crumbs", "Crust", "Dough", "Floury", "Bun"]
+    },
+    {
+      name: "Butcher",
+      skillProficiencies: ["Medicine", "Intimidation"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Butcher's tools",
+      weapons: ["Cleaver", "Skinning Knife"], armour: "AAN",
+      equipment: ["Roll of well-honed knives", "Bloodstained apron", "String of sausages", "Belt pouch containing 8 gp"],
+      feature: "Knows the Joints",
+      featureDesc: "You can tell at a glance how a beast died, how long ago, and which parts are still worth eating.",
+      nicknames: ["Chops", "Gristle", "Tripe", "Cleaver", "Brisket"]
+    },
+    {
+      name: "Brewer",
+      skillProficiencies: ["Nature", "Persuasion"],
+      key: ["CON", "INT"], hitDie: 8, tools: "Brewer's supplies",
+      weapons: ["Cudgel", "Mash Paddle"], armour: "NNA",
+      equipment: ["Small cask of strong ale", "Pouch of hops", "Long wooden paddle", "Belt pouch containing 10 gp"],
+      feature: "Friend of Every Tavern",
+      featureDesc: "No innkeeper turns you away, and a pint of your own brewing loosens most tongues.",
+      nicknames: ["Hops", "Malt", "Barm", "Froth", "Dregs"]
+    },
+    {
+      name: "Innkeeper",
+      skillProficiencies: ["Insight", "Persuasion"],
+      key: ["CHA", "CON"], hitDie: 8, tools: "Brewer's supplies",
+      weapons: ["Cudgel", "Pewter Tankard"], armour: "NNA",
+      equipment: ["Ring of room keys", "Pewter tankard", "Slate of unpaid tabs", "Belt pouch containing 12 gp"],
+      feature: "Heard It at the Bar",
+      featureDesc: "You have overheard something about nearly everyone who has passed through your town.",
+      nicknames: ["Tabs", "Taps", "Landlord", "Pint", "Hearth"]
+    },
+    {
+      name: "Cook",
+      skillProficiencies: ["Survival", "Medicine"],
+      key: ["WIS", "CON"], hitDie: 6, tools: "Cook's utensils",
+      weapons: ["Frying Pan", "Kitchen Knife", "Ladle"], armour: "NA",
+      equipment: ["Iron pan", "Pouch of mixed spices", "Ladle", "Onion", "Belt pouch containing 6 gp"],
+      feature: "Something from Nothing",
+      featureDesc: "Given a fire and an hour, you can make a decent meal out of whatever happens to be lying about.",
+      nicknames: ["Ladle", "Pepper", "Stew", "Dumpling", "Onions"]
+    },
+    {
+      name: "Miller",
+      skillProficiencies: ["Athletics", "Deception"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Mason's tools",
+      weapons: ["Flour Sack", "Cudgel"], armour: "NNP",
+      equipment: ["Sack of flour", "Dressing pick for millstones", "Set of slightly generous weights", "Belt pouch containing 10 gp"],
+      feature: "Thumb on the Scale",
+      featureDesc: "You can judge a weight by hand to the ounce, and you know when someone else is cheating.",
+      nicknames: ["Grist", "Dusty", "Chaff", "Bran", "Thumbs"]
+    },
+    {
+      name: "Cheesemonger",
+      skillProficiencies: ["Persuasion", "Nature"],
+      key: ["CHA", "CON"], hitDie: 6, tools: "Cook's utensils",
+      weapons: ["Cheese Wire", "Kitchen Knife"], armour: "NNA",
+      equipment: ["Half a wheel of hard cheese", "Cheese wire", "Muslin cloth", "Belt pouch containing 8 gp"],
+      feature: "Discerning Nose",
+      featureDesc: "You recognise people, cellars and spoiled food by smell alone.",
+      nicknames: ["Rind", "Curds", "Stilt", "Whey", "Mould"]
+    },
+    {
+      name: "Costermonger",
+      skillProficiencies: ["Persuasion", "Performance"],
+      key: ["CHA", "STR"], hitDie: 6, tools: "Vehicles (land)",
+      weapons: ["Cudgel", "Sling"], armour: "NNP",
+      equipment: ["Handcart with a squeaking wheel", "Dozen bruised apples", "Brass weights", "Belt pouch containing 5 gp"],
+      feature: "Voice of the Market",
+      featureDesc: "Your cry carries over any crowd, and every stallholder within three streets knows it.",
+      nicknames: ["Apples", "Barrow", "Pippin", "Hawker", "Turnip"]
+    },
+    {
+      name: "Beekeeper",
+      skillProficiencies: ["Animal Handling", "Nature"],
+      key: ["WIS", "CON"], hitDie: 6, tools: "Herbalism kit",
+      weapons: ["Smoke Pot", "Walking Stick"], armour: "PPN",
+      equipment: ["Veiled straw hat", "Smoke pot", "Jar of honey", "Beeswax", "Belt pouch containing 6 gp"],
+      feature: "Calm of the Hive",
+      featureDesc: "Bees and wasps leave you be, and you are remarkably difficult to startle.",
+      nicknames: ["Honey", "Buzz", "Hive", "Drone", "Stinger"]
+    },
+    {
+      name: "Salter",
+      skillProficiencies: ["Survival", "Persuasion"],
+      key: ["CON", "STR"], hitDie: 8, tools: "Cook's utensils",
+      weapons: ["Salt Rake", "Shovel"], armour: "NNL",
+      equipment: ["Bag of coarse salt", "Wooden rake", "Strip of salted pork", "Belt pouch containing 9 gp"],
+      feature: "Worth Your Salt",
+      featureDesc: "You can preserve nearly anything, and you know what salt keeps out.",
+      nicknames: ["Briny", "Pickles", "Crystal", "Saltlick", "Brack"]
+    },
+    {
+      name: "Oyster Seller",
+      skillProficiencies: ["Sleight of Hand", "Perception"],
+      key: ["DEX", "CHA"], hitDie: 6, tools: "Cook's utensils",
+      weapons: ["Oyster Knife", "Bucket"], armour: "NNP",
+      equipment: ["Bucket of oysters", "Stubby oyster knife", "Damp shawl", "Belt pouch containing 4 gp"],
+      feature: "Ear to the Quay",
+      featureDesc: "You hear of every ship's arrival before the harbour master does.",
+      nicknames: ["Shucker", "Pearl", "Brine", "Cockles", "Shells"]
+    },
+    {
+      name: "Spice Trader",
+      skillProficiencies: ["History", "Persuasion"],
+      key: ["CHA", "INT"], hitDie: 6, tools: "Weights and measures",
+      weapons: ["Dagger", "Walking Stick"], armour: "NNL",
+      equipment: ["Box of tiny drawers", "Pinch of saffron", "Letter in a foreign hand", "Belt pouch containing 18 gp"],
+      feature: "Taste of Far Shores",
+      featureDesc: "You can name the port of origin of any spice, and usually someone who lives there.",
+      nicknames: ["Saffron", "Clove", "Nutmeg", "Cardamom", "Pepper"]
+    },
+
+    // ----- Craft and Workshop -----
+    {
+      name: "Blacksmith",
+      skillProficiencies: ["Athletics", "Intimidation"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Smith's tools",
+      weapons: ["Smith's Hammer", "Tongs"], armour: "AAL",
+      equipment: ["Heavy hammer and tongs", "Scorched leather apron", "Bag of nails", "Belt pouch containing 10 gp"],
+      feature: "Read the Iron",
+      featureDesc: "One look at a blade, lock or hinge tells you how good it is and where it will break.",
+      nicknames: ["Anvil", "Soot", "Clang", "Bellows", "Cinders"]
+    },
+    {
+      name: "Locksmith",
+      skillProficiencies: ["Investigation", "Sleight of Hand"],
+      key: ["DEX", "INT"], hitDie: 6, tools: "Thieves' tools",
+      weapons: ["Awl", "Mallet"], armour: "NNA",
+      equipment: ["Ring of forty unmarked keys", "Set of picks, for professional use", "Small padlock", "Belt pouch containing 12 gp"],
+      feature: "Every Lock Has an Opinion",
+      featureDesc: "You can tell how old a lock is, how good it is, and whether it has been picked.",
+      nicknames: ["Tumbler", "Keys", "Latch", "Pins", "Ward"]
+    },
+    {
+      name: "Clockmaker",
+      skillProficiencies: ["Investigation", "Arcana"],
+      key: ["INT", "DEX"], hitDie: 4, tools: "Tinker's tools",
+      weapons: ["Fine Screwdriver", "Walking Stick"], armour: "N",
+      equipment: ["Half-finished pocket clock", "Eyeglass", "Tin of tiny gears", "Belt pouch containing 15 gp"],
+      feature: "To the Minute",
+      featureDesc: "You always know what time it is, and can mend any small mechanism with patience and good light.",
+      nicknames: ["Tick", "Cogs", "Springs", "Pendulum", "Quarter"]
+    },
+    {
+      name: "Potter",
+      skillProficiencies: ["Sleight of Hand", "Insight"],
+      key: ["DEX", "CON"], hitDie: 6, tools: "Potter's tools",
+      weapons: ["Mallet", "Clay Pot"], armour: "NNA",
+      equipment: ["Lump of wet clay", "Well-made jug", "Badly made jug", "Belt pouch containing 6 gp"],
+      feature: "Patient Hands",
+      featureDesc: "You can take a perfect impression of a key, seal or footprint, given a little clay.",
+      nicknames: ["Clay", "Glaze", "Jug", "Kiln", "Wobbly"]
+    },
+    {
+      name: "Weaver",
+      skillProficiencies: ["Sleight of Hand", "Insight"],
+      key: ["DEX", "WIS"], hitDie: 6, tools: "Weaver's tools",
+      weapons: ["Shuttle", "Shears"], armour: "NNP",
+      equipment: ["Loom shuttle", "Bolt of plain cloth", "Basket of coloured yarn", "Belt pouch containing 7 gp"],
+      feature: "Loose Threads",
+      featureDesc: "You can tell where any cloth was made, and you notice at once when a garment has been altered.",
+      nicknames: ["Warp", "Weft", "Shuttle", "Woolly", "Threads"]
+    },
+    {
+      name: "Tailor",
+      skillProficiencies: ["Insight", "Sleight of Hand"],
+      key: ["DEX", "CHA"], hitDie: 4, tools: "Weaver's tools",
+      weapons: ["Shears", "Bodkin"], armour: "NNP",
+      equipment: ["Sharp shears", "Pincushion", "Knotted measuring tape", "Half a waistcoat", "Belt pouch containing 10 gp"],
+      feature: "The Measure of a Man",
+      featureDesc: "You can size anyone up by eye, and alter a coat until its wearer passes for somebody else.",
+      nicknames: ["Pins", "Stitches", "Bobbin", "Hem", "Buttons"]
+    },
+    {
+      name: "Dyer",
+      skillProficiencies: ["Nature", "Medicine"],
+      key: ["CON", "INT"], hitDie: 6, tools: "Alchemist's supplies",
+      weapons: ["Mash Paddle", "Bucket"], armour: "NAA",
+      equipment: ["Permanently blue hands", "Pots of madder and woad", "Stained smock", "Belt pouch containing 6 gp"],
+      feature: "True Colours",
+      featureDesc: "You know which plants stain, which cure and which kill, having tried most of them on wool.",
+      nicknames: ["Woad", "Madder", "Blue", "Splash", "Indigo"]
+    },
+    {
+      name: "Carpenter",
+      skillProficiencies: ["Athletics", "Investigation"],
+      key: ["STR", "DEX"], hitDie: 8, tools: "Carpenter's tools",
+      weapons: ["Carpenter's Hammer", "Handaxe"], armour: "NNA",
+      equipment: ["Saw, hammer and plane", "Pencil behind the ear", "Pocketful of nails", "Belt pouch containing 8 gp"],
+      feature: "Sound Timber",
+      featureDesc: "You know which stair will creak, which beam will hold, and where the hollow panel is.",
+      nicknames: ["Sawdust", "Plank", "Knots", "Dovetail", "Splinter"]
+    },
+    {
+      name: "Stonemason",
+      skillProficiencies: ["Athletics", "History"],
+      key: ["STR", "INT"], hitDie: 8, tools: "Mason's tools",
+      weapons: ["Sledgehammer", "Mallet"], armour: "NNA",
+      equipment: ["Hammer and three chisels", "Plumb line", "Stone carved with your own mark", "Belt pouch containing 10 gp"],
+      feature: "Maker's Mark",
+      featureDesc: "You can read masons' marks, and tell the old stonework from the new, or from the false.",
+      nicknames: ["Chisel", "Rubble", "Gargoyle", "Plumb", "Granite"]
+    },
+    {
+      name: "Thatcher",
+      skillProficiencies: ["Acrobatics", "Survival"],
+      key: ["DEX", "CON"], hitDie: 8, tools: "Carpenter's tools",
+      weapons: ["Billhook", "Sickle"], armour: "NNP",
+      equipment: ["Billhook", "Long ladder", "Bundle of dry reed", "Belt pouch containing 5 gp"],
+      feature: "At Home on the Roof",
+      featureDesc: "You cross rooftops as other folk cross streets, and you always know when rain is coming.",
+      nicknames: ["Straw", "Reeds", "Ladder", "Ridge", "Rafters"]
+    },
+    {
+      name: "Bookbinder",
+      skillProficiencies: ["History", "Investigation"],
+      key: ["INT", "DEX"], hitDie: 4, tools: "Calligrapher's supplies",
+      weapons: ["Awl", "Heavy Ledger"], armour: "NNA",
+      equipment: ["Pot of glue", "Bone folder", "Book whose pages are all blank", "Belt pouch containing 8 gp"],
+      feature: "Between the Covers",
+      featureDesc: "You can tell when a page has been removed, added or forged.",
+      nicknames: ["Spine", "Folio", "Glue", "Vellum", "Gilt"]
+    },
+    {
+      name: "Printer",
+      skillProficiencies: ["Persuasion", "History"],
+      key: ["INT", "STR"], hitDie: 6, tools: "Printer's tools",
+      weapons: ["Mallet", "Heavy Ledger"], armour: "NNA",
+      equipment: ["Tray of lead type, missing the letter E", "Ink-black apron", "Stack of unsold pamphlets", "Belt pouch containing 9 gp"],
+      feature: "Hot off the Press",
+      featureDesc: "You know who paid for every pamphlet in town, and what they asked to have left out.",
+      nicknames: ["Inky", "Type", "Smudge", "Gazette", "Errata"]
+    },
+    {
+      name: "Wigmaker",
+      skillProficiencies: ["Performance", "Insight"],
+      key: ["DEX", "CHA"], hitDie: 4, tools: "Disguise kit",
+      weapons: ["Curling Iron", "Shears"], armour: "N",
+      equipment: ["Two powdered wigs", "Box of curling irons", "Bag of hair, origin unclear", "Belt pouch containing 14 gp"],
+      feature: "Under the Powder",
+      featureDesc: "With an hour and a good wig you can make somebody very hard to recognise.",
+      nicknames: ["Curls", "Powder", "Periwig", "Ringlet", "Fluff"]
+    },
+    {
+      name: "Instrument Maker",
+      skillProficiencies: ["Performance", "Sleight of Hand"],
+      key: ["DEX", "CHA"], hitDie: 4, tools: "Woodcarver's tools",
+      weapons: ["Drawknife", "Mallet"], armour: "N",
+      equipment: ["Unfinished fiddle", "Coil of gut strings", "Pot of secret varnish", "Belt pouch containing 10 gp"],
+      feature: "Perfect Pitch",
+      featureDesc: "You never forget a voice, and you can tell a hollow wall by the sound of it.",
+      nicknames: ["Fiddle", "Pegs", "Strings", "Bridge", "Treble"]
+    },
+    {
+      name: "Tinker",
+      skillProficiencies: ["Investigation", "Persuasion"],
+      key: ["DEX", "CHA"], hitDie: 6, tools: "Tinker's tools",
+      weapons: ["Mallet", "Frying Pan"], armour: "NPL",
+      equipment: ["Clattering pack of pots", "Solder and iron", "Small dog of uncertain breed", "Belt pouch containing 5 gp"],
+      feature: "Good as New",
+      featureDesc: "You can mend a broken everyday object in ten minutes, though it will never be pretty.",
+      nicknames: ["Clatter", "Solder", "Kettle", "Pots", "Rivet"]
+    },
+    {
+      name: "Rope-Maker",
+      skillProficiencies: ["Athletics", "Sleight of Hand"],
+      key: ["STR", "DEX"], hitDie: 8, tools: "Weaver's tools",
+      weapons: ["Rope End", "Marlinspike"], armour: "NNP",
+      equipment: ["Fifty feet of hempen rope", "Marlinspike", "Ball of tarred twine", "Belt pouch containing 6 gp"],
+      feature: "A Knot for Everything",
+      featureDesc: "Your knots do not slip, and you can undo anybody else's.",
+      nicknames: ["Hemp", "Knots", "Twine", "Hitch", "Splice"]
+    },
+    {
+      name: "Basket Weaver",
+      skillProficiencies: ["Nature", "Sleight of Hand"],
+      key: ["DEX", "WIS"], hitDie: 6, tools: "Weaver's tools",
+      weapons: ["Billhook", "Kitchen Knife"], armour: "NNP",
+      equipment: ["Nest of three baskets", "Bundle of willow rods", "Short curved knife", "Belt pouch containing 4 gp"],
+      feature: "Nimble Fingers",
+      featureDesc: "With reeds or branches to hand, you can weave a snare, a trap or a serviceable hat.",
+      nicknames: ["Wicker", "Willow", "Withy", "Osier", "Pannier"]
+    },
+    {
+      name: "Brickmaker",
+      skillProficiencies: ["Athletics", "Survival"],
+      key: ["CON", "STR"], hitDie: 8, tools: "Mason's tools",
+      weapons: ["Brick", "Shovel"], armour: "NNL",
+      equipment: ["Wooden brick mould", "Two bricks", "Thick gloves", "Belt pouch containing 5 gp"],
+      feature: "Fire and Clay",
+      featureDesc: "Heat hardly troubles you, and you can build a safe fire in the foulest weather.",
+      nicknames: ["Bricks", "Loam", "Kiln", "Mortar", "Ruddy"]
+    },
+    {
+      name: "Bell-Founder",
+      skillProficiencies: ["History", "Performance"],
+      key: ["CON", "INT"], hitDie: 8, tools: "Smith's tools",
+      weapons: ["Brass Handbell", "Tongs"], armour: "AAL",
+      equipment: ["Small brass bell", "Tuning fork", "Singed gloves", "Belt pouch containing 12 gp"],
+      feature: "What the Bells Say",
+      featureDesc: "You know every bell by its voice, and what each peal is meant to warn of.",
+      nicknames: ["Dong", "Clapper", "Toll", "Bronze", "Chime"]
+    },
+    {
+      name: "Sailmaker",
+      skillProficiencies: ["Sleight of Hand", "Nature"],
+      key: ["DEX", "STR"], hitDie: 6, tools: "Weaver's tools",
+      weapons: ["Marlinspike", "Bodkin"], armour: "NNP",
+      equipment: ["Leather sewing palm", "Curved needles", "Square of heavy canvas", "Belt pouch containing 7 gp"],
+      feature: "Read the Wind",
+      featureDesc: "You can judge the wind by the feel of it, and patch anything made of cloth or canvas.",
+      nicknames: ["Canvas", "Jib", "Patch", "Luff", "Topsail"]
+    },
+    {
+      name: "Lacemaker",
+      skillProficiencies: ["Sleight of Hand", "Perception"],
+      key: ["DEX", "INT"], hitDie: 4, tools: "Weaver's tools",
+      weapons: ["Bodkin", "Shears"], armour: "N",
+      equipment: ["Lace pillow and bobbins", "Collar worth more than the wearer", "Spectacles", "Belt pouch containing 8 gp"],
+      feature: "Fine Work",
+      featureDesc: "Your eyes catch what others miss: a trip-wire, a loose thread, a hidden seam.",
+      nicknames: ["Bobbins", "Picot", "Filigree", "Tatters", "Needles"]
+    },
+    {
+      name: "Hatter",
+      skillProficiencies: ["Performance", "Arcana"],
+      key: ["CHA", "DEX"], hitDie: 4, tools: "Weaver's tools",
+      weapons: ["Hat Pin", "Mallet"], armour: "NNP",
+      equipment: ["Splendid hat", "Wooden head named Gerald", "Tin of something fuming", "Belt pouch containing 9 gp"],
+      feature: "Slightly Touched",
+      featureDesc: "The fumes have made you hard to fluster, hard to follow, and very nearly impossible to interrogate.",
+      nicknames: ["Brim", "Felt", "Topper", "Feathers", "Mercury"]
+    },
+    {
+      name: "Toymaker",
+      skillProficiencies: ["Sleight of Hand", "Performance"],
+      key: ["DEX", "CHA"], hitDie: 4, tools: "Woodcarver's tools",
+      weapons: ["Penknife", "Mallet"], armour: "N",
+      equipment: ["Jointed wooden soldier", "Spinning top", "Tiny pots of paint", "Belt pouch containing 7 gp"],
+      feature: "Loved by Children",
+      featureDesc: "Children trust you at once, and children see everything.",
+      nicknames: ["Puppet", "Top", "Marbles", "Jack", "Whirligig"]
+    },
+    {
+      name: "Saddler",
+      skillProficiencies: ["Animal Handling", "Sleight of Hand"],
+      key: ["DEX", "STR"], hitDie: 6, tools: "Leatherworker's tools",
+      weapons: ["Awl", "Whip"], armour: "LLA",
+      equipment: ["Half-stitched saddle", "Tin of beeswax", "Assorted buckles", "Belt pouch containing 9 gp"],
+      feature: "Tack and Harness",
+      featureDesc: "Horses you have fitted remember you kindly, and so do their owners.",
+      nicknames: ["Buckles", "Girth", "Stirrup", "Tack", "Bridle"]
+    },
+    {
+      name: "Knife Grinder",
+      skillProficiencies: ["Perception", "Intimidation"],
+      key: ["DEX", "CON"], hitDie: 6, tools: "Smith's tools",
+      weapons: ["Kitchen Knife", "Throwing Knives"], armour: "NPL",
+      equipment: ["Grindstone on a barrow", "Oilcloth of blades", "Leather strop", "Belt pouch containing 5 gp"],
+      feature: "Keen Edge",
+      featureDesc: "You can put a proper edge on anything, and you know which kitchen owns which knife.",
+      nicknames: ["Whetstone", "Sparks", "Edge", "Honer", "Strop"]
+    },
+    {
+      name: "Woodcarver",
+      skillProficiencies: ["Nature", "Sleight of Hand"],
+      key: ["DEX", "WIS"], hitDie: 6, tools: "Woodcarver's tools",
+      weapons: ["Drawknife", "Penknife"], armour: "NNP",
+      equipment: ["Set of small gouges", "Carved bear, unfinished", "Block of limewood", "Belt pouch containing 6 gp"],
+      feature: "The Shape Within",
+      featureDesc: "You can whittle a passable copy of any small object you have held in your hands.",
+      nicknames: ["Whittle", "Shavings", "Burr", "Oakley", "Chip"]
+    },
+
+    // ----- Field, Wood and Pasture -----
+    {
+      name: "Shepherd",
+      skillProficiencies: ["Animal Handling", "Perception"],
+      key: ["WIS", "CON"], hitDie: 8, tools: "Musical instrument",
+      weapons: ["Shepherd's Crook", "Sling"], armour: "NNPH",
+      equipment: ["Tall crook", "Reed pipe", "Woollen cloak", "Fiercely loyal dog", "Belt pouch containing 3 gp"],
+      feature: "Night Watch",
+      featureDesc: "You sleep lightly out of doors, and nothing larger than a fox comes near without your knowing.",
+      nicknames: ["Woolly", "Fleece", "Bellwether", "Crook", "Lambkin"]
+    },
+    {
+      name: "Swineherd",
+      skillProficiencies: ["Animal Handling", "Survival"],
+      key: ["CON", "WIS"], hitDie: 8, tools: "Gardening tools",
+      weapons: ["Cudgel", "Pitchfork"], armour: "NNP",
+      equipment: ["Stout stick", "Sack of acorns", "Pig answering to Duchess", "Belt pouch containing 3 gp"],
+      feature: "Pig Sense",
+      featureDesc: "Pigs follow you willingly, and a good pig can find almost anything.",
+      nicknames: ["Trotter", "Snout", "Bacon", "Mudge", "Acorn"]
+    },
+    {
+      name: "Gooseherd",
+      skillProficiencies: ["Animal Handling", "Intimidation"],
+      key: ["WIS", "DEX"], hitDie: 6, tools: "Gardening tools",
+      weapons: ["Walking Stick", "Sling"], armour: "NNP",
+      equipment: ["Long hazel switch", "Goose of evil temperament", "Bag of grain", "Belt pouch containing 2 gp"],
+      feature: "The Goose",
+      featureDesc: "Your goose raises the alarm at strangers, and is generally believed to be the dangerous one.",
+      nicknames: ["Gander", "Honk", "Feathers", "Downy", "Gosling"]
+    },
+    {
+      name: "Drover",
+      skillProficiencies: ["Animal Handling", "Survival"],
+      key: ["CON", "STR"], hitDie: 8, tools: "Vehicles (land)",
+      weapons: ["Whip", "Cudgel"], armour: "PLL",
+      equipment: ["Oilskin coat", "Long whip", "Two days of hard bread and cheese", "Belt pouch containing 8 gp"],
+      feature: "Long Roads",
+      featureDesc: "You know the drove roads, the river fords, and which farms will let you sleep in the barn.",
+      nicknames: ["Hooves", "Longhorn", "Dusty", "Stockman", "Trample"]
+    },
+    {
+      name: "Stablehand",
+      skillProficiencies: ["Animal Handling", "Athletics"],
+      key: ["STR", "WIS"], hitDie: 8, tools: "Vehicles (land)",
+      weapons: ["Pitchfork", "Cudgel"], armour: "NNP",
+      equipment: ["Curry comb", "Pocketful of oats", "Boots best left outside", "Belt pouch containing 3 gp"],
+      feature: "Horse Sense",
+      featureDesc: "You can calm a frightened horse, and tell from its shoes how far it has come.",
+      nicknames: ["Oats", "Straw", "Hoof", "Bridle", "Muck"]
+    },
+    {
+      name: "Farrier",
+      skillProficiencies: ["Animal Handling", "Medicine"],
+      key: ["STR", "WIS"], hitDie: 8, tools: "Smith's tools",
+      weapons: ["Smith's Hammer", "Tongs"], armour: "AAL",
+      equipment: ["Bag of horseshoes", "Hoof pick", "Rasp", "Belt pouch containing 8 gp"],
+      feature: "Shod and Sound",
+      featureDesc: "You recognise a horse by its hoofprint, and know most horses in the county by name.",
+      nicknames: ["Shoes", "Clink", "Rasp", "Lucky", "Clip"]
+    },
+    {
+      name: "Dairyhand",
+      skillProficiencies: ["Animal Handling", "Medicine"],
+      key: ["CON", "WIS"], hitDie: 8, tools: "Cook's utensils",
+      weapons: ["Milk Pail", "Milking Stool"], armour: "NNP",
+      equipment: ["Three-legged stool", "Pail with a lid", "Pat of butter in a dock leaf", "Belt pouch containing 3 gp"],
+      feature: "Hale as a Heifer",
+      featureDesc: "You are seldom ill, and cattle regard you as one of their own.",
+      nicknames: ["Butter", "Clover", "Pail", "Daisy", "Buttercup"]
+    },
+    {
+      name: "Woodcutter",
+      skillProficiencies: ["Athletics", "Survival"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Carpenter's tools",
+      weapons: ["Felling Axe", "Handaxe"], armour: "NLH",
+      equipment: ["Well-kept axe", "Whetstone", "Bundle of kindling", "Belt pouch containing 5 gp"],
+      feature: "Way of the Woods",
+      featureDesc: "You do not lose your way under trees, and you can drop one precisely where you want it.",
+      nicknames: ["Timber", "Stump", "Oak", "Chips", "Lumber"]
+    },
+    {
+      name: "Charcoal Burner",
+      skillProficiencies: ["Survival", "Stealth"],
+      key: ["CON", "WIS"], hitDie: 8, tools: "Alchemist's supplies",
+      weapons: ["Shovel", "Felling Axe"], armour: "NNL",
+      equipment: ["Sack of charcoal", "Long rake", "Face nobody has seen clean", "Belt pouch containing 4 gp"],
+      feature: "Smoke and Silence",
+      featureDesc: "You have lived so long in the deep woods that you move through them unheard and unnoticed.",
+      nicknames: ["Cinder", "Smoky", "Ash", "Ember", "Smut"]
+    },
+    {
+      name: "Gamekeeper",
+      skillProficiencies: ["Perception", "Stealth"],
+      key: ["WIS", "DEX"], hitDie: 8, tools: "Leatherworker's tools",
+      weapons: ["Fowling Piece", "Shortbow", "Cudgel"], armour: "LLH",
+      equipment: ["Tweed coat of many pockets", "Whistle", "Brace of rabbits", "Belt pouch containing 10 gp"],
+      feature: "My Master's Land",
+      featureDesc: "You spot tracks, snares and trespassers with equal ease.",
+      nicknames: ["Pheasant", "Thicket", "Warden", "Covert", "Partridge"]
+    },
+    {
+      name: "Poacher",
+      skillProficiencies: ["Stealth", "Survival"],
+      key: ["DEX", "WIS"], hitDie: 8, tools: "Thieves' tools",
+      weapons: ["Shortbow", "Skinning Knife", "Sling"], armour: "NLL",
+      equipment: ["Coat with very deep pockets", "Three wire snares", "Still-warm hare", "Belt pouch containing 4 gp"],
+      feature: "Never Here",
+      featureDesc: "You leave no trace on ground you know, and you can always find a buyer who asks no questions.",
+      nicknames: ["Snare", "Hare", "Moonlight", "Pockets", "Fox"]
+    },
+    {
+      name: "Falconer",
+      skillProficiencies: ["Animal Handling", "Perception"],
+      key: ["WIS", "DEX"], hitDie: 6, tools: "Leatherworker's tools",
+      weapons: ["Dagger", "Walking Stick"], armour: "LLN",
+      equipment: ["Thick leather glove", "Hood and jesses", "Kestrel named Bishop", "Belt pouch containing 12 gp"],
+      feature: "Eyes Aloft",
+      featureDesc: "Your bird will scout what you point at, and you can read what it has seen by its manner.",
+      nicknames: ["Talon", "Jess", "Kestrel", "Hood", "Lure"]
+    },
+    {
+      name: "Gardener",
+      skillProficiencies: ["Nature", "Medicine"],
+      key: ["WIS", "CON"], hitDie: 6, tools: "Gardening tools",
+      weapons: ["Shears", "Hoe", "Shovel"], armour: "NNP",
+      equipment: ["Pruning shears", "Twist of rare seeds", "Trowel", "Belt pouch containing 5 gp"],
+      feature: "Green Fingers",
+      featureDesc: "You know every common plant by leaf, scent and temperament, the poisonous ones above all.",
+      nicknames: ["Rosebud", "Thorn", "Mulch", "Trowel", "Sprout"]
+    },
+    {
+      name: "Peat Cutter",
+      skillProficiencies: ["Athletics", "Nature"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Gardening tools",
+      weapons: ["Shovel", "Hoe"], armour: "NNP",
+      equipment: ["Long narrow spade", "Three bricks of peat", "Something old you found in the bog", "Belt pouch containing 3 gp"],
+      feature: "Bog-Wise",
+      featureDesc: "You can tell firm ground from false, and you have seen what the bog gives back.",
+      nicknames: ["Boggy", "Turf", "Squelch", "Sod", "Marsh"]
+    },
+    {
+      name: "Hedge Layer",
+      skillProficiencies: ["Survival", "Nature"],
+      key: ["STR", "WIS"], hitDie: 8, tools: "Gardening tools",
+      weapons: ["Billhook", "Mallet"], armour: "PLL",
+      equipment: ["Billhook", "Thornproof mitts", "Flask of cold tea", "Belt pouch containing 4 gp"],
+      feature: "Through the Hedge",
+      featureDesc: "There is a gap in every hedge, and you find it without a scratch.",
+      nicknames: ["Bramble", "Hawthorn", "Briar", "Prickles", "Thicket"]
+    },
+
+    // ----- Sea, River and Road -----
+    {
+      name: "Lighthouse Keeper",
+      skillProficiencies: ["Perception", "History"],
+      key: ["WIS", "CON"], hitDie: 6, tools: "Navigator's tools",
+      weapons: ["Lantern Pole", "Boathook"], armour: "NNP",
+      equipment: ["Brass spyglass", "Can of lamp oil", "Logbook in very small handwriting", "Belt pouch containing 7 gp"],
+      feature: "Keeper of the Light",
+      featureDesc: "You are untroubled by solitude, darkness or storm, and you see uncommonly far by night.",
+      nicknames: ["Beacon", "Lantern", "Gull", "Beam", "Foghorn"]
+    },
+    {
+      name: "Smuggler",
+      skillProficiencies: ["Deception", "Stealth"],
+      key: ["DEX", "CHA"], hitDie: 8, tools: "Vehicles (water)",
+      weapons: ["Dagger", "Flintlock Pistol", "Cudgel"], armour: "NLL",
+      equipment: ["Shuttered lantern", "Small cask of untaxed brandy", "Tide table, annotated", "Belt pouch containing 14 gp"],
+      feature: "The Quiet Cove",
+      featureDesc: "You know somewhere along any coast to hide a boat, a barrel or a person.",
+      nicknames: ["Moonshine", "Cove", "Brandy", "Tides", "Shutters"]
+    },
+    {
+      name: "Whaler",
+      skillProficiencies: ["Athletics", "Survival"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Vehicles (water)",
+      weapons: ["Harpoon", "Gutting Knife"], armour: "PLH",
+      equipment: ["Harpoon", "Carved whale tooth", "Heavy oilskins", "Belt pouch containing 9 gp"],
+      feature: "Seen the Deep",
+      featureDesc: "Little that swims can frighten you, and you have a tale to top any other sailor's.",
+      nicknames: ["Harpoon", "Blubber", "Jonah", "Fluke", "Ambergris"]
+    },
+    {
+      name: "Docker",
+      skillProficiencies: ["Athletics", "Intimidation"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Vehicles (water)",
+      weapons: ["Cargo Hook", "Cudgel"], armour: "NNL",
+      equipment: ["Iron cargo hook", "Knotted neckerchief", "Orange from a split crate", "Belt pouch containing 5 gp"],
+      feature: "Strong Back",
+      featureDesc: "You carry twice what your size suggests, and know what is really in most of the crates.",
+      nicknames: ["Hook", "Crates", "Lift", "Bollard", "Quay"]
+    },
+    {
+      name: "Pearl Diver",
+      skillProficiencies: ["Athletics", "Perception"],
+      key: ["CON", "DEX"], hitDie: 8, tools: "Vehicles (water)",
+      weapons: ["Oyster Knife", "Fishing Spear"], armour: "N",
+      equipment: ["Short knife", "Net bag", "One misshapen pearl", "Belt pouch containing 6 gp"],
+      feature: "Held Breath",
+      featureDesc: "You can hold your breath for five minutes, and see clearly under water.",
+      nicknames: ["Pearl", "Bubbles", "Fathom", "Otter", "Coral"]
+    },
+    {
+      name: "Ferry Keeper",
+      skillProficiencies: ["Athletics", "Insight"],
+      key: ["STR", "WIS"], hitDie: 8, tools: "Vehicles (water)",
+      weapons: ["Oar", "Boathook"], armour: "NNP",
+      equipment: ["Long oar", "Tin for the fares", "Lantern", "Belt pouch containing 6 gp"],
+      feature: "Both Banks",
+      featureDesc: "You have carried everyone at least once, and you remember who was in a hurry.",
+      nicknames: ["Oars", "Toll", "Ripple", "Paddles", "Charon"]
+    },
+    {
+      name: "Bargee",
+      skillProficiencies: ["Athletics", "Persuasion"],
+      key: ["STR", "CHA"], hitDie: 8, tools: "Vehicles (water)",
+      weapons: ["Boathook", "Cudgel"], armour: "NNP",
+      equipment: ["Painted tin mug", "Boat pole", "Lazy cat", "Belt pouch containing 7 gp"],
+      feature: "Slow Water",
+      featureDesc: "You know every lock, bridge and riverside inn, and news reaches you from three towns away.",
+      nicknames: ["Tiller", "Lock", "Towpath", "Barge", "Sluice"]
+    },
+    {
+      name: "Ship's Cook",
+      skillProficiencies: ["Survival", "Intimidation"],
+      key: ["CON", "WIS"], hitDie: 8, tools: "Cook's utensils",
+      weapons: ["Cleaver", "Frying Pan"], armour: "NNA",
+      equipment: ["Great iron pot", "Bag of weevilled biscuit", "Parrot with a foul mouth", "Belt pouch containing 6 gp"],
+      feature: "Iron Stomach",
+      featureDesc: "You can eat nearly anything without harm, and persuade a crew to do likewise.",
+      nicknames: ["Weevil", "Galley", "Biscuit", "Slops", "Gravy"]
+    },
+    {
+      name: "Coach Driver",
+      skillProficiencies: ["Animal Handling", "Perception"],
+      key: ["DEX", "CON"], hitDie: 8, tools: "Vehicles (land)",
+      weapons: ["Whip", "Fowling Piece"], armour: "PPL",
+      equipment: ["Many-caped greatcoat", "Coach horn", "Hip flask", "Belt pouch containing 10 gp"],
+      feature: "Keep to the Timetable",
+      featureDesc: "You can drive any cart or carriage at a speed its maker would not recommend.",
+      nicknames: ["Reins", "Gallop", "Whip", "Clatter", "Trot"]
+    },
+    {
+      name: "Courier",
+      skillProficiencies: ["Athletics", "Survival"],
+      key: ["DEX", "CON"], hitDie: 8, tools: "Vehicles (land)",
+      weapons: ["Dagger", "Flintlock Pistol"], armour: "NPL",
+      equipment: ["Satchel of sealed letters", "Good boots", "Letter you have never managed to deliver", "Belt pouch containing 8 gp"],
+      feature: "The Post Must Go",
+      featureDesc: "You can walk or ride all day without tiring, and people open their doors to a letter.",
+      nicknames: ["Post", "Dash", "Satchel", "Fleet", "Stamps"]
+    },
+    {
+      name: "Pedlar",
+      skillProficiencies: ["Persuasion", "Deception"],
+      key: ["CHA", "CON"], hitDie: 6, tools: "Weights and measures",
+      weapons: ["Walking Stick", "Dagger"], armour: "NNP",
+      equipment: ["Tray of ribbons and buttons", "Bottle of miracle tonic", "Folding stool", "Belt pouch containing 7 gp"],
+      feature: "Just the Thing",
+      featureDesc: "Once a day, you happen to have some small and ordinary item in your pack that suits the occasion.",
+      nicknames: ["Ribbons", "Buttons", "Bargain", "Trinket", "Tonic"]
+    },
+    {
+      name: "Highway Robber",
+      skillProficiencies: ["Intimidation", "Animal Handling"],
+      key: ["DEX", "CHA"], hitDie: 8, tools: "Disguise kit",
+      weapons: ["Flintlock Pistol", "Shortsword"], armour: "NLL",
+      equipment: ["Black silk mask", "Tricorn hat", "Somebody else's pocket watch", "Belt pouch containing 16 gp"],
+      feature: "Stand and Deliver",
+      featureDesc: "You can hold a whole coach at bay with your voice alone, for about a minute.",
+      nicknames: ["Dandy", "Midnight", "Tricorn", "Velvet", "Turnpike"]
+    },
+    {
+      name: "Toll Keeper",
+      skillProficiencies: ["Insight", "Investigation"],
+      key: ["WIS", "INT"], hitDie: 6, tools: "Weights and measures",
+      weapons: ["Lantern Pole", "Fowling Piece"], armour: "NNP",
+      equipment: ["Iron-bound toll box", "List of exemptions", "Tall stool", "Belt pouch containing 9 gp"],
+      feature: "None Shall Pass",
+      featureDesc: "You can tell when a traveller is lying about where they have been, or what is under the hay.",
+      nicknames: ["Gate", "Tuppence", "Barrier", "Pike", "Turnstile"]
+    },
+    {
+      name: "Pilgrim",
+      skillProficiencies: ["Religion", "Survival"],
+      key: ["WIS", "CON"], hitDie: 6, tools: "Musical instrument",
+      weapons: ["Quarterstaff", "Walking Stick"], armour: "NNP",
+      equipment: ["Badge from a distant shrine", "Hollow gourd", "Pebble carried in the shoe", "Belt pouch containing 4 gp"],
+      feature: "Alms on the Road",
+      featureDesc: "Temples and kind strangers will feed you, if you tell them where you are bound.",
+      nicknames: ["Shells", "Blister", "Relic", "Sandals", "Penance"]
+    },
+
+    // ----- Town, Street and Night -----
+    {
+      name: "Rat-Catcher",
+      skillProficiencies: ["Animal Handling", "Stealth"],
+      key: ["DEX", "CON"], hitDie: 8, tools: "Poisoner's kit",
+      weapons: ["Club", "Lantern Pole"], armour: "LLP",
+      equipment: ["Pole hung with rats", "Cage", "Eager little terrier", "Tin of arsenic, marked", "Belt pouch containing 4 gp"],
+      feature: "Beneath the Streets",
+      featureDesc: "You know the cellars and sewers of any town you work in, and what lives there.",
+      nicknames: ["Ratty", "Nibbles", "Whiskers", "Terrier", "Cheese"]
+    },
+    {
+      name: "Chimney Sweep",
+      skillProficiencies: ["Acrobatics", "Stealth"],
+      key: ["DEX", "CON"], hitDie: 6, tools: "Mason's tools",
+      weapons: ["Chimney Brush", "Brick"], armour: "NNP",
+      equipment: ["Set of long brushes", "Bag of soot", "Handkerchief, once white", "Belt pouch containing 3 gp"],
+      feature: "Up the Flue",
+      featureDesc: "You can squeeze through any gap that will admit your head, and folk think it lucky to shake your hand.",
+      nicknames: ["Sooty", "Flue", "Smudge", "Blackbird", "Cinders"]
+    },
+    {
+      name: "Gravedigger",
+      skillProficiencies: ["Religion", "Athletics"],
+      key: ["STR", "WIS"], hitDie: 8, tools: "Mason's tools",
+      weapons: ["Shovel", "Pickaxe"], armour: "NNL",
+      equipment: ["Well-worn spade", "Lantern", "Small flask against the cold", "Belt pouch containing 5 gp"],
+      feature: "Among the Quiet",
+      featureDesc: "The dead do not frighten you, and you notice when one of them is missing.",
+      nicknames: ["Digger", "Spade", "Yorick", "Sod", "Mossy"]
+    },
+    {
+      name: "Undertaker",
+      skillProficiencies: ["Religion", "Insight"],
+      key: ["CHA", "WIS"], hitDie: 6, tools: "Carpenter's tools",
+      weapons: ["Walking Stick", "Mallet"], armour: "N",
+      equipment: ["Black crape hatband", "Folding measure", "Selection of handles", "Belt pouch containing 14 gp"],
+      feature: "Professional Sympathy",
+      featureDesc: "You say the right thing to the bereaved, who then tell you a great deal.",
+      nicknames: ["Mourner", "Coffin", "Solemn", "Crape", "Handles"]
+    },
+    {
+      name: "Gong Farmer",
+      skillProficiencies: ["Athletics", "Survival"],
+      key: ["CON", "STR"], hitDie: 8, tools: "Gardening tools",
+      weapons: ["Shovel", "Bucket"], armour: "LLP",
+      equipment: ["Long-handled scoop", "Two lidded buckets", "Clove-studded orange", "Belt pouch containing 11 gp"],
+      feature: "Wide Berth",
+      featureDesc: "Nobody searches you, crowds you or asks you to stay. Foul smells and foul air no longer trouble you.",
+      nicknames: ["Whiffy", "Rosie", "Scoop", "Lavender", "Ripe"]
+    },
+    {
+      name: "Lamplighter",
+      skillProficiencies: ["Perception", "Acrobatics"],
+      key: ["DEX", "WIS"], hitDie: 6, tools: "Tinker's tools",
+      weapons: ["Lantern Pole", "Cudgel"], armour: "NNP",
+      equipment: ["Long pole with a hook and wick", "Tinderbox", "Short ladder", "Belt pouch containing 4 gp"],
+      feature: "While Others Sleep",
+      featureDesc: "You know who walks abroad at night, and which streets are better left unlit.",
+      nicknames: ["Wick", "Glimmer", "Flicker", "Dusk", "Glow"]
+    },
+    {
+      name: "Town Crier",
+      skillProficiencies: ["Performance", "History"],
+      key: ["CHA", "CON"], hitDie: 6, tools: "Musical instrument",
+      weapons: ["Brass Handbell", "Walking Stick"], armour: "NNP",
+      equipment: ["Brass handbell", "Tricorn hat", "Scroll of yesterday's news", "Belt pouch containing 8 gp"],
+      feature: "Hear Ye",
+      featureDesc: "When you cry out, a whole square falls silent and listens, for a moment at least.",
+      nicknames: ["Oyez", "Bellow", "Bells", "Hearsay", "Booming"]
+    },
+    {
+      name: "Night Watch",
+      skillProficiencies: ["Perception", "Intimidation"],
+      key: ["STR", "WIS"], hitDie: 8, tools: "Gaming set",
+      weapons: ["Halberd", "Cudgel", "Spear"], armour: "PLH",
+      equipment: ["Lantern", "Wooden rattle", "Pair of sore feet", "Belt pouch containing 7 gp"],
+      feature: "In the Name of the Law",
+      featureDesc: "People stop when you shout, if only for long enough to see whether you are alone.",
+      nicknames: ["Rattle", "Lantern", "Halt", "Plod", "Yawn"]
+    },
+    {
+      name: "Gaoler",
+      skillProficiencies: ["Intimidation", "Perception"],
+      key: ["STR", "WIS"], hitDie: 8, tools: "Gaming set",
+      weapons: ["Cudgel", "Whip"], armour: "NLL",
+      equipment: ["Great iron ring of keys", "Pack of greasy cards", "Bowl of cold gruel", "Belt pouch containing 7 gp"],
+      feature: "Heard Every Excuse",
+      featureDesc: "You are hard to fool, and you know a little about everybody who has ever been locked up.",
+      nicknames: ["Keys", "Bars", "Turnkey", "Shackles", "Gruel"]
+    },
+    {
+      name: "Executioner",
+      skillProficiencies: ["Medicine", "Religion"],
+      key: ["STR", "WIS"], hitDie: 8, tools: "Weights and measures",
+      weapons: ["Headsman's Axe", "Cudgel"], armour: "NLL",
+      equipment: ["Black hood", "Whetstone", "Book of comforting verses", "Belt pouch containing 15 gp"],
+      feature: "A Steady Hand",
+      featureDesc: "A hush falls wherever you are recognised, and nobody ever takes your seat.",
+      nicknames: ["Chopper", "Hood", "Cheerful", "Swift", "Neck"]
+    },
+    {
+      name: "Launderer",
+      skillProficiencies: ["Athletics", "Investigation"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Alchemist's supplies",
+      weapons: ["Washing Paddle", "Hot Iron"], armour: "NNP",
+      equipment: ["Washboard", "Cake of lye soap", "Somebody's monogrammed shirt", "Belt pouch containing 3 gp"],
+      feature: "It All Comes Out in the Wash",
+      featureDesc: "You learn everybody's secrets from their linen, and you can shift any stain, blood included.",
+      nicknames: ["Suds", "Starch", "Pegs", "Soapy", "Wringer"]
+    },
+    {
+      name: "Mudlark",
+      skillProficiencies: ["Investigation", "Survival"],
+      key: ["DEX", "WIS"], hitDie: 4, tools: "Tinker's tools",
+      weapons: ["Kitchen Knife", "Sling"], armour: "NNP",
+      equipment: ["Bucket and sieve", "Clay pipe stem", "Very old ring that might be gold", "Belt pouch containing 2 gp"],
+      feature: "Finders Keepers",
+      featureDesc: "If something has been dropped, lost or buried nearby, you are the one who finds it.",
+      nicknames: ["Muddy", "Magpie", "Silt", "Puddle", "Lark"]
+    },
+    {
+      name: "Rag-and-Bone Collector",
+      skillProficiencies: ["Investigation", "Persuasion"],
+      key: ["CON", "CHA"], hitDie: 6, tools: "Vehicles (land)",
+      weapons: ["Cudgel", "Cargo Hook"], armour: "NPP",
+      equipment: ["Handcart of rags", "Handbell", "Perfectly good left boot", "Belt pouch containing 4 gp"],
+      feature: "One Man's Rubbish",
+      featureDesc: "You can find a use, or a buyer, for almost anything other people throw away.",
+      nicknames: ["Tatters", "Bones", "Scraps", "Rags", "Barrow"]
+    },
+    {
+      name: "Pawnbroker",
+      skillProficiencies: ["Investigation", "Insight"],
+      key: ["INT", "CHA"], hitDie: 6, tools: "Jeweller's tools",
+      weapons: ["Cudgel", "Candlestick"], armour: "NNP",
+      equipment: ["Eyeglass", "Ledger of pledges", "Wedding ring, unredeemed", "Belt pouch containing 18 gp"],
+      feature: "Three Golden Balls",
+      featureDesc: "You can name a fair price for any object, and spot a stolen one at once.",
+      nicknames: ["Pledge", "Ticket", "Brass", "Interest", "Redeem"]
+    },
+    {
+      name: "Tax Collector",
+      skillProficiencies: ["Investigation", "Intimidation"],
+      key: ["INT", "CHA"], hitDie: 6, tools: "Weights and measures",
+      weapons: ["Heavy Ledger", "Walking Stick"], armour: "NNP",
+      equipment: ["Locked strongbox", "Ledger of arrears", "Thick-soled boots, for leaving quickly", "Belt pouch containing 16 gp"],
+      feature: "It Is Owed",
+      featureDesc: "You can estimate a household's wealth from the doorstep, and find where the rest of it is hidden.",
+      nicknames: ["Levy", "Tithe", "Penny", "Duty", "Arrears"]
+    },
+    {
+      name: "Prizefighter",
+      skillProficiencies: ["Athletics", "Intimidation"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Gaming set",
+      weapons: ["Bare Knuckles"], armour: "NNL",
+      equipment: ["Strips of hand-wrap", "Broken nose", "Handbill bearing your name, misspelt", "Belt pouch containing 7 gp"],
+      feature: "Still Standing",
+      featureDesc: "You can take a punch better than most, and you know when a fight has been fixed.",
+      nicknames: ["Knuckles", "Bruiser", "Slugger", "Glassjaw", "Ox"]
+    },
+    {
+      name: "Card Sharp",
+      skillProficiencies: ["Deception", "Sleight of Hand"],
+      key: ["DEX", "CHA"], hitDie: 6, tools: "Gaming set",
+      weapons: ["Dagger", "Hat Pin"], armour: "N",
+      equipment: ["Deck with five aces", "Lace cuffs, roomy", "Lucky coin with two heads", "Belt pouch containing 13 gp"],
+      feature: "The Odds",
+      featureDesc: "You always know who is bluffing at a table, and everyone suspects that it is you.",
+      nicknames: ["Ace", "Shuffle", "Lucky", "Knave", "Deuce"]
+    },
+
+    // ----- Household and Learning -----
+    {
+      name: "Barber-Surgeon",
+      skillProficiencies: ["Medicine", "Persuasion"],
+      key: ["DEX", "INT"], hitDie: 6, tools: "Healer's kit",
+      weapons: ["Razor", "Bone Saw"], armour: "NNA",
+      equipment: ["Razor and strop", "Bone saw", "Jar of leeches", "Striped pole", "Belt pouch containing 11 gp"],
+      feature: "Shave or Amputation",
+      featureDesc: "Once a day, with ten minutes and clean water, you can restore 1d4 hit points to a wounded creature.",
+      nicknames: ["Snip", "Sawbones", "Lather", "Whiskers", "Leech"]
+    },
+    {
+      name: "Midwife",
+      skillProficiencies: ["Medicine", "Insight"],
+      key: ["WIS", "CHA"], hitDie: 6, tools: "Herbalism kit",
+      weapons: ["Kitchen Knife", "Walking Stick"], armour: "NNP",
+      equipment: ["Bag of clean linen", "Bundle of herbs", "Small bottle of spirits", "Belt pouch containing 7 gp"],
+      feature: "Delivered Half the Town",
+      featureDesc: "Half the town was born into your hands, and they have never dared be rude to you since.",
+      nicknames: ["Auntie", "Mother", "Cradle", "Gentle", "Stork"]
+    },
+    {
+      name: "Apothecary",
+      skillProficiencies: ["Medicine", "Nature"],
+      key: ["INT", "WIS"], hitDie: 4, tools: "Herbalism kit",
+      weapons: ["Heavy Pestle", "Walking Stick"], armour: "NNA",
+      equipment: ["Mortar and pestle", "Case of labelled bottles", "One bottle without a label", "Belt pouch containing 13 gp"],
+      feature: "A Remedy for That",
+      featureDesc: "You recognise poisons and medicines by taste, which has so far gone well.",
+      nicknames: ["Pills", "Tincture", "Drops", "Phial", "Senna"]
+    },
+    {
+      name: "Tooth-Puller",
+      skillProficiencies: ["Medicine", "Performance"],
+      key: ["STR", "CHA"], hitDie: 6, tools: "Healer's kit",
+      weapons: ["Pliers", "Mallet"], armour: "NNP",
+      equipment: ["Stout pliers", "Necklace of teeth", "Small drum, to cover the noise", "Belt pouch containing 6 gp"],
+      feature: "This Won't Hurt",
+      featureDesc: "People believe you when you tell them it will not hurt. It is never true.",
+      nicknames: ["Molar", "Fangs", "Yank", "Pliers", "Gums"]
+    },
+    {
+      name: "Leech Collector",
+      skillProficiencies: ["Nature", "Survival"],
+      key: ["CON", "WIS"], hitDie: 6, tools: "Herbalism kit",
+      weapons: ["Walking Stick", "Bucket"], armour: "NNP",
+      equipment: ["Jar of hungry leeches", "Rolled-up breeches", "Bandaged shins", "Belt pouch containing 3 gp"],
+      feature: "Blood Given Freely",
+      featureDesc: "Pain hardly distracts you, and the leeches always find you first.",
+      nicknames: ["Leechy", "Sucker", "Pond", "Shins", "Wader"]
+    },
+    {
+      name: "Schoolteacher",
+      skillProficiencies: ["History", "Insight"],
+      key: ["INT", "CHA"], hitDie: 4, tools: "Calligrapher's supplies",
+      weapons: ["Walking Stick", "Heavy Ledger"], armour: "N",
+      equipment: ["Slate and chalk", "Dog-eared primer", "Confiscated catapult", "Belt pouch containing 6 gp"],
+      feature: "Sit Up Straight",
+      featureDesc: "Your stern voice works on children, drunks, and a surprising number of guards.",
+      nicknames: ["Chalk", "Slate", "Primer", "Dunce", "Abacus"]
+    },
+    {
+      name: "Notary",
+      skillProficiencies: ["Investigation", "Persuasion"],
+      key: ["INT", "CHA"], hitDie: 4, tools: "Calligrapher's supplies",
+      weapons: ["Heavy Ledger", "Penknife"], armour: "N",
+      equipment: ["Official seal", "Sticks of red wax", "Contract with one very odd clause", "Belt pouch containing 15 gp"],
+      feature: "The Small Print",
+      featureDesc: "You find the loophole in any contract, writ or devil's bargain that you are given time to read.",
+      nicknames: ["Clause", "Seal", "Codicil", "Quill", "Whereas"]
+    },
+    {
+      name: "Stargazer",
+      skillProficiencies: ["Arcana", "Perception"],
+      key: ["INT", "WIS"], hitDie: 4, tools: "Navigator's tools",
+      weapons: ["Walking Stick", "Quarterstaff"], armour: "N",
+      equipment: ["Brass astrolabe", "Chart of the heavens", "Warm nightcap", "Belt pouch containing 9 gp"],
+      feature: "Written Above",
+      featureDesc: "Beneath an open sky you always know where you are and what the hour is.",
+      nicknames: ["Comet", "Orbit", "Starry", "Eclipse", "Nightcap"]
+    },
+    {
+      name: "Footman",
+      skillProficiencies: ["Perception", "Athletics"],
+      key: ["DEX", "CHA"], hitDie: 6, tools: "Gaming set",
+      weapons: ["Candlestick", "Dress Sword"], armour: "NNP",
+      equipment: ["Livery with brass buttons", "White gloves", "Silver tray", "Belt pouch containing 8 gp"],
+      feature: "Part of the Furniture",
+      featureDesc: "The wealthy speak freely in front of you, having quite forgotten that you are there.",
+      nicknames: ["Buttons", "Gloves", "Tray", "Livery", "Calves"]
+    },
+    {
+      name: "Butler",
+      skillProficiencies: ["Insight", "History"],
+      key: ["INT", "CHA"], hitDie: 6, tools: "Brewer's supplies",
+      weapons: ["Candlestick", "Walking Stick"], armour: "N",
+      equipment: ["Key to somebody's wine cellar", "Clothes brush", "Bottle of very good port", "Belt pouch containing 13 gp"],
+      feature: "Very Good, Sir",
+      featureDesc: "You are immune to embarrassment, and you always know the correct form of address.",
+      nicknames: ["Jeeves", "Port", "Decanter", "Starch", "Discreet"]
+    },
+    {
+      name: "Scullion",
+      skillProficiencies: ["Stealth", "Athletics"],
+      key: ["CON", "DEX"], hitDie: 6, tools: "Cook's utensils",
+      weapons: ["Frying Pan", "Kitchen Knife"], armour: "NNA",
+      equipment: ["Scrubbing brush", "Copper pan", "Pie nobody has missed yet", "Belt pouch containing 2 gp"],
+      feature: "Below Stairs",
+      featureDesc: "You know the back ways of any great house: the servants' stair, the coal hole, the pantry.",
+      nicknames: ["Scrubs", "Greasy", "Suds", "Pans", "Pie"]
+    },
+    {
+      name: "Nursemaid",
+      skillProficiencies: ["Medicine", "Intimidation"],
+      key: ["WIS", "CHA"], hitDie: 6, tools: "Musical instrument",
+      weapons: ["Umbrella", "Hat Pin"], armour: "NNP",
+      equipment: ["Sturdy umbrella", "Rag doll", "Bottle of soothing syrup", "Belt pouch containing 5 gp"],
+      feature: "Off to Bed",
+      featureDesc: "Your lullabies calm the restless, and your raised eyebrow quells the unruly.",
+      nicknames: ["Nanny", "Lullaby", "Hush", "Spoonful", "Bonnet"]
+    },
+    {
+      name: "Bell-Ringer",
+      skillProficiencies: ["Athletics", "Religion"],
+      key: ["STR", "CON"], hitDie: 8, tools: "Musical instrument",
+      weapons: ["Rope End", "Brass Handbell"], armour: "NNP",
+      equipment: ["Coil of bell rope", "Beeswax earplugs", "Tower key", "Belt pouch containing 4 gp"],
+      feature: "Head for Heights",
+      featureDesc: "Heights and thunderous noise mean nothing to you, though you do speak rather loudly.",
+      nicknames: ["Clapper", "Dingle", "Belfry", "Peal", "Pardon"]
+    },
+
+    // ----- Stage and Fairground -----
+    {
+      name: "Minstrel",
+      skillProficiencies: ["Performance", "Persuasion"],
+      key: ["CHA", "DEX"], hitDie: 6, tools: "Musical instrument",
+      weapons: ["Battered Lute", "Dagger"], armour: "NNL",
+      equipment: ["Battered lute", "Hat for coins", "Song about someone powerful", "Belt pouch containing 6 gp"],
+      feature: "Sing for Supper",
+      featureDesc: "You can always earn a bed and a meal by performing, provided you leave out the third verse.",
+      nicknames: ["Lute", "Ditty", "Verse", "Lark", "Offkey"]
+    },
+    {
+      name: "Juggler",
+      skillProficiencies: ["Acrobatics", "Performance"],
+      key: ["DEX", "CHA"], hitDie: 6, tools: "Musical instrument",
+      weapons: ["Throwing Knives", "Juggling Club"], armour: "N",
+      equipment: ["Five leather balls", "Three matched knives", "Bright patched coat", "Belt pouch containing 5 gp"],
+      feature: "Safe Hands",
+      featureDesc: "You catch things. Eggs, knives, falling vases: you have advantage on any check to catch one.",
+      nicknames: ["Butterfingers", "Clubs", "Tumble", "Oops", "Patches"]
+    },
+    {
+      name: "Puppeteer",
+      skillProficiencies: ["Performance", "Deception"],
+      key: ["CHA", "DEX"], hitDie: 4, tools: "Woodcarver's tools",
+      weapons: ["Puppet Stick", "Penknife"], armour: "N",
+      equipment: ["Folding stage", "Two quarrelling puppets", "Tin whistle", "Belt pouch containing 5 gp"],
+      feature: "It Was the Puppet",
+      featureDesc: "You can throw your voice, and your puppets get away with saying what you never could.",
+      nicknames: ["Strings", "Judy", "Punch", "Squeaky", "Sock"]
+    },
+    {
+      name: "Fortune-Teller",
+      skillProficiencies: ["Insight", "Deception"],
+      key: ["CHA", "WIS"], hitDie: 4, tools: "Gaming set",
+      weapons: ["Hat Pin", "Dagger"], armour: "N",
+      equipment: ["Worn deck of cards", "Glass ball", "Fringed shawl", "Belt pouch containing 6 gp"],
+      feature: "I See a Stranger",
+      featureDesc: "You read people so well that they swear you read the future. Now and then, so do you.",
+      nicknames: ["Mystic", "Omen", "Crystal", "Tealeaf", "Doom"]
+    },
+    {
+      name: "Actor",
+      skillProficiencies: ["Performance", "Deception"],
+      key: ["CHA", "INT"], hitDie: 6, tools: "Disguise kit",
+      weapons: ["Dress Sword", "Walking Stick"], armour: "NNL",
+      equipment: ["Box of face paint", "False moustache", "Glowing review, written by yourself", "Belt pouch containing 7 gp"],
+      feature: "The Part of a Lifetime",
+      featureDesc: "You can imitate anyone's voice and manner after listening to them for a minute.",
+      nicknames: ["Limelight", "Encore", "Ham", "Curtain", "Tragedy"]
+    },
+    {
+      name: "Jester",
+      skillProficiencies: ["Performance", "Acrobatics"],
+      key: ["CHA", "DEX"], hitDie: 6, tools: "Musical instrument",
+      weapons: ["Puppet Stick", "Juggling Club"], armour: "N",
+      equipment: ["Cap with three bells", "Inflated pig's bladder", "Rubbery fish", "Belt pouch containing 7 gp"],
+      feature: "Licence to Mock",
+      featureDesc: "You may insult the mighty to their faces, so long as it is funny.",
+      nicknames: ["Bells", "Motley", "Giggles", "Noodle", "Pratfall"]
+    },
+    {
+      name: "Dancing Master",
+      skillProficiencies: ["Acrobatics", "Performance"],
+      key: ["DEX", "CHA"], hitDie: 4, tools: "Musical instrument",
+      weapons: ["Dress Sword", "Walking Stick"], armour: "N",
+      equipment: ["Miniature fiddle", "Buckled shoes", "Lace handkerchief", "Belt pouch containing 11 gp"],
+      feature: "Light on Your Feet",
+      featureDesc: "You are nearly impossible to trip, and you know which couples ought not be seated together.",
+      nicknames: ["Twirl", "Minuet", "Heels", "Pointe", "Gavotte"]
     }
   ];
-  
+
   const PERSONALITY_TRAITS = [
     "I meticulously maintain my weapons and armour, treating each as a treasured heirloom.",
     "I harbour a secret longing for a noble life, despite my modest origins.",
     "I delight in reciting ancient proverbs and quoting obscure texts at every opportunity.",
     "I possess an unyielding loyalty to my comrades, standing by them through siege and strife.",
-    "I savor the taste of fine wines and dream of lavish banquets, even in lean times.",
+    "I savour the taste of fine wines and dream of lavish banquets, even in lean times.",
     "I abide by a strict code of honour, with transgressions met by swift, decisive retribution.",
     "I relish the thrill of a high-stakes wager, often risking more than I can spare.",
     "I nurture an almost obsessive penchant for collecting curious relics from my travels.",
     "I am endlessly fascinated by the intricacies of court politics, ever mindful of the balance of power.",
-    "I find solace in the quiet of moonlit nights, when the clamor of the world fades into whispering shadows.",
+    "I find solace in the quiet of moonlit nights, when the clamour of the world fades into whispering shadows.",
     "I wax poetic about the art of warfare and the delicate science of strategy.",
     "I frequent the local tavern, engaging in boisterous debates with fellow adventurers.",
     "I maintain a fastidious appearance, convinced that one's bearing reflects the strength of one’s character.",
@@ -971,9 +2104,136 @@
     "I maintain a careful balance between ambition and humility, aware that pride can be a dangerous foe.",
     "I am driven by a sense of destiny, convinced that my actions have far-reaching consequences.",
     "I harbour a love for the rustic charm of rural life, finding beauty in simplicity and hard work.",
-    "I am resolute in my belief that honor and integrity will prevail, even in the darkest of times."
+    "I am resolute in my belief that honour and integrity will prevail, even in the darkest of times.",
+    // Plainer folk
+    "I name every animal I meet, and take it hard when we must eat one.",
+    "I count things when I am nervous: steps, spoons, exits.",
+    "I believe that any trouble may be mended with soup.",
+    "I am never lost. I am merely early at some other place.",
+    "I haggle over everything, including gifts.",
+    "I talk to my tools, and I consider their advice.",
+    "I cannot abide a crooked picture, a dripping tap or an unfinished sentence.",
+    "I have a proverb for every occasion, and most of them are wrong.",
+    "I will do nearly anything if somebody says that I cannot.",
+    "I apologise to furniture.",
+    "I keep a list of those who have wronged me, in order of height.",
+    "I laugh at the worst possible moments.",
+    "I have a cousin in every town, or so I claim.",
+    "I never sit with my back to a door, a window or a goose.",
+    "I save the best bite for last, and guard it with my life.",
+    "I volunteer first and think second.",
+    "I weep at weddings, funerals and particularly fine cattle.",
+    "I trust dogs entirely, cats provisionally, and people not at all.",
+    "I am convinced that the weather has a personal grievance against me.",
+    "I tell the truth at once, before anybody has asked for it.",
+    "I pocket small things without meaning to, and return them with great ceremony.",
+    "I hold that my home village does everything better, and I say so.",
+    "I whisper when I ought to shout, and shout when I ought to whisper.",
+    "I refuse to run. It gives the wrong impression.",
+    "I have opinions about bread.",
+    "I never pass a wishing well without paying, for one ought to stay on good terms.",
+    "I sing while I work, and I am the only one who enjoys it.",
+    "I am the first to hide and the first to come back for the others.",
+    "I treat every stranger as a guest and every guest as a pair of hands.",
+    "I ask the question that everybody else was too polite to ask.",
+    "I am unshakeably polite, above all to those I dislike.",
+    "I sleep anywhere, instantly, and wake for nothing but breakfast.",
+    "I have never lost an argument, though several people have walked away from one.",
+    "I collect buttons, and each has a history that I am willing to share.",
+    "I was told that I am braver than I look, and have been trying to live up to it.",
+    "I read omens in tea leaves, spilt salt and the behaviour of hens.",
+    "I keep my promises, which is why I make so few of them.",
+    "I am certain that I was meant for something grander, and equally certain that it can wait until after supper.",
+    "I give everybody a nickname, and I will not be reasoned with about it.",
+    "I share whatever I have, and remember precisely who did not."
   ];
   
+  // ---------- Appearance ----------
+  const LOOKS = [
+    // Face and hair
+    "a nose broken at least twice", "eyebrows that meet in the middle", "one blue eye and one brown", "a magnificent moustache, or the honest beginnings of one",
+    "ears that arrive slightly before the rest", "a gap between the front teeth, good for whistling", "hair that has never once obeyed", "a face freckled like a quail's egg",
+    "a scar with three different stories attached", "cheeks the colour of a good ham", "a single gold tooth", "a stare that forgets to blink",
+    "a chin one could moor a boat to", "deep laughter lines", "a permanent squint", "ink, soot or something worse behind one ear",
+    "a remarkably noble profile, from the left", "a startling white streak in the hair", "very long eyelashes", "a burn shaped rather like a rabbit",
+    // Build and bearing
+    "hands like shovels", "the posture of a question mark", "an unusually small head", "a walk that suggests the deck is rolling",
+    "enormous feet, quietly placed", "a stoop from years of low doorways", "elbows that find every vase", "a proud and well-fed belly",
+    "a limp that changes legs", "nine fingers and no wish to discuss it", "a frame like a coat stand", "shoulders as broad as a stable door",
+    // Dress and habit
+    "a hat of which the wearer is far too fond", "boots that do not match", "a coat made for someone larger", "patches upon patches, neatly sewn",
+    "a scarf worn in all weathers", "spectacles mended with string", "the smell of onions", "the smell of the sea, however far inland",
+    "a voice much deeper than expected", "a voice much higher than expected", "a laugh like a startled goose", "a persistent and theatrical cough",
+    "pockets that rattle", "a tune forever hummed, never finished", "a tattoo of a misspelt name", "one glove, always the left",
+    "a feather tucked behind the ear", "suspiciously clean fingernails"
+  ];
+
+  // ---------- Troubles: something to be running from, or towards ----------
+  const TROUBLES = [
+    // Money
+    "I owe forty gold to somebody with very clean hands.", "I bought a map to buried treasure, and have told everyone that I did not.", "I inherited a house. Nobody will tell me why it was so cheap to keep.",
+    "I sold the same cow to two different farmers.", "I wagered my family's cart, and the race is tomorrow.", "I found a purse of gold in the road and spent it. The owner has begun asking questions.",
+    "My landlord has discovered the hole in the wall.", "I signed something at the tavern. I cannot recall what.",
+    // Family and heart
+    "My sibling is the successful one, and is coming to visit.", "I am betrothed to someone whom I have never met.", "I wrote a love letter and delivered it to the wrong door.",
+    "My grandmother expects me home by nightfall, and she is not a woman to be crossed.", "My brother went into the woods last spring. I still set a place for him.", "I have told my mother that I am a knight.",
+    "Someone in the next village has my face.", "I left without saying goodbye, and ought to have gone back.",
+    // Secrets
+    "I cannot read, and it is becoming difficult to hide.", "I am wanted in another town, under a much better name.", "I once saw the mayor bury something at midnight.",
+    "I was struck by lightning, and nothing has tasted right since.", "I took the credit for another's brave deed. The other has just returned.", "I am not truly qualified for my trade.",
+    "I know who set the fire.", "I have a key that I was told never to use.", "I accidentally joined a cult. The suppers are excellent.",
+    // Fears
+    "I am terrified of geese, and shall not be laughed at for it.", "I cannot swim, and I live on an island.", "I am afraid of the dark, and blame my torch for how often I light it.",
+    "I have not slept well since I moved that stone.", "I faint at the sight of blood, though only my own.", "I have been told the day of my death. It is quite soon.",
+    // Oddities
+    "A crow has been following me for a week. It seems disappointed.", "I made a promise to something in the well.", "My shadow is sometimes late.",
+    "A dying stranger gave me a parcel and said: tell no one. I have told several people.", "I ate something from the forest, and now I understand owls. They are very rude.", "I was cursed by a witch over the price of eggs.",
+    "The village well speaks my name, though only on market days.", "I have dreamt of the same door for a month, and yesterday I walked past it.",
+    // Ambitions
+    "I have sworn to taste every cheese in the Isles.", "I mean to see a dragon, once, from a sensible distance.", "I have a brilliant invention. It has exploded only twice.",
+    "I am writing an epic poem, and I need something to happen in it.", "I swore that I would be somebody by this winter, and it is this winter.", "I want my rival's prize marrow to fail, and I am prepared to help it.",
+    "I intend to clear my family's name, once I learn what we did.", "I am looking for my cat, and I will go as far as I must.", "I was promised a statue.",
+    "I told the whole tavern that I had slain a monster. Now they have found another one.", "I am due to retire tomorrow."
+  ];
+
+  // ---------- One odd thing in every pocket ----------
+  const RANDOM_EQUIPMENT_ITEMS = [
+    "Mysterious Amulet", "Battered Spyglass", "Pocket Watch", "Ornate Quill",
+    "Leather-bound Journal", "Faded Map", "Flask of Unknown Liquid", "Silver Pocket Mirror",
+    "Vial of Rare Perfume", "Gambler's Dice", "Signet Ring", "Tattered Parchment",
+    "Shimmering Dust", "Worn Leather Bookmark", "Carved Wooden Figurine", "Tiny Mysterious Key",
+    "Polished Obsidian Stone", "Brass Compass", "Ancient Coin Fragment", "Richly Embroidered Cloth",
+    "Cracked Mug", "Rusty Spoon", "Faded Letter", "Worn-out Boot", "Bent Nail", "Dented Shield",
+    "Old Quill", "Mouldy Bread Slice", "Stained Handkerchief", "Tattered Pouch", "Bent Key",
+    "Frayed Rope", "Broken Lens", "Smudged Eyeglasses", "Dusty Tome", "Worn-out Page",
+    "Faded Banner", "Cracked Cup", "Tarnished Spoon", "Soggy Bread", "Bent Spoon", "Dull Knife",
+    "Old Candle Stub", "Chewed Pencil", "Rusted Chain", "Frayed Scarf", "Empty Flask",
+    "Cracked Mirror", "Muddy Boot", "Broken Arrow", "Wobbly Chair Leg", "Stale Biscuit",
+    "Crumpled Receipt", "Used Napkin", "Tattered Scroll", "Old Coin", "Scratched Lens", "Bent Nail",
+    "Dusty Rope", "Chewed Gum", "Half-empty Ink Bottle", "Soggy Parchment", "Stained Letter",
+    "Rusty Key", "Worn-out Book Cover", "Battered Wallet", "Crumbled Cookie", "Dull Pencil",
+    "Old Doorknob", "Torn Page", "Smudged Quill", "Bent Branch", "Cracked Tile", "Mildewed Cloth",
+    "Broken Bottle", "Scratched Plate", "Faded Picture", "Dented Can", "Worn-out Belt", "Frayed Cord",
+    "Chewed Bootlace", "Cracked Eggshell", "Mouldy Cheese Slice", "Bent Spoon", "Tarnished Medallion",
+    "Cracked Platter", "Old Rag", "Splintered Wood", "Mossy Stone", "Cracked Jug", "Dented Bucket",
+    "Stained Apron", "Worn-out Gloves", "Rusty Hinge", "Smudged Glass", "Mildewed Paper", "Frayed Ribbon",
+    "Old Button", "Chipped Mug", "Cracked Doorknob",
+    // Odder things
+    "Thimble that is always warm", "Chess Piece, a Black Knight", "Jar of Buttons", "Tin Whistle with One Wrong Note",
+    "Glass Eye, not your own", "Bundle of Love Letters, unsigned", "Lump of Amber with a Bee in it", "Three-Legged Wooden Horse",
+    "Half of a Broken Locket", "Snuffbox Containing One Tooth", "Seashell that Hums at Night", "Recipe with the Last Line Missing",
+    "Horseshoe, still nailed to a bit of hoof", "Candle Shaped like a Bishop", "Deck of Cards Lacking the Queens", "Sprig of Dried Heather",
+    "Child's Drawing of a House", "Doll with No Face", "Snail in a Jar, named", "Jar of Pickled Eggs",
+    "Wax Seal of an Unknown House", "Very Good Stick", "Length of Red Ribbon", "Egg that has never hatched",
+    "Ball of String, enormous", "Loaded Die", "Corked Bottle of Fog", "Tiny Painted Portrait of a Stranger",
+    "Whalebone Comb", "Wooden Spoon with a Notch for Every Winter", "Turnip Carved into a Face", "Whistle that only Dogs Dislike",
+    "Map of the Wrong Town", "Pebble that Resembles the King", "Pressed Four-Leaf Clover", "Spare Moustache",
+    "Key to a House that Burnt Down", "Music Box that Plays Half a Tune", "Stub of Blue Chalk", "Wedge of Emergency Cheese",
+    "Left-Handed Teacup", "Rabbit's Foot, unlucky for the rabbit", "Bag of Marbles", "Folded Paper Bird",
+    "Bell without a Clapper", "Slightly Haunted Spoon", "Coin from a Kingdom Nobody has Heard of", "Sachet of Lavender",
+    "Fishhook Lodged in a Cork", "Invitation to a Party Long Since Over"
+  ];
+
   // ---------- Utility Functions ----------
   function populateSelect(selectId, optionsArray) {
     const selectElem = document.getElementById(selectId);
@@ -984,111 +2244,41 @@
       selectElem.appendChild(optionEl);
     });
   }
-  
+
   function pickRandom(array) {
     return array[Math.floor(Math.random() * array.length)];
   }
-  
-  function pickMultipleDistinct(array, count) {
-    const copy = [...array];
-    const result = [];
-    if (count > copy.length) count = copy.length;
-    for (let i = 0; i < count; i++) {
-      const index = Math.floor(Math.random() * copy.length);
-      result.push(copy[index]);
-      copy.splice(index, 1);
+
+  function shuffled(array) {
+    const a = [...array];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
     }
-    return result;
+    return a;
   }
-  
-  function roll4d6DropLowest() {
-    let scores = [];
-    for (let i = 0; i < 6; i++) {
-      let rolls = [0, 0, 0, 0].map(() => Math.floor(Math.random() * 6) + 1);
-      rolls.sort((a, b) => a - b);
-      rolls.shift(); // drop lowest
-      scores.push(rolls.reduce((acc, val) => acc + val, 0));
-    }
-    return scores;
+
+  // A deck of cards rather than a die: every entry comes up once before any
+  // comes up twice, so a family rolling in a row never shares a trade.
+  function makeDeck(array) {
+    const source = [...new Set(array)];
+    let pile = [];
+    return () => {
+      if (!pile.length) pile = shuffled(source);
+      return pile.pop();
+    };
   }
-  
-  function getStandardArray() {
-    return [15, 14, 13, 12, 10, 8];
+
+  function signed(n) { return (n >= 0 ? "+" : "") + n; }
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
-  
-  function abilityMod(score) {
-    return Math.floor((score - 10) / 2);
-  }
-  
-  // ---------- Name Handling ----------
-  function randomName() {
-    if (FIRST_NAMES.length === 0 || LAST_NAMES.length === 0) {
-      document.getElementById("name-input").value = "Nameless Soul";
-      return;
-    }
-    const first = pickRandom(FIRST_NAMES);
-    const last = pickRandom(LAST_NAMES);
-    document.getElementById("name-input").value = first + " " + last;
-  }
-  
-  // ---------- Race & Background Randomisers ----------
-  function randomRace() {
-    const randomPick = pickRandom(RACES).name;
-    document.getElementById("race-select").value = randomPick;
-  }
-  
-  function randomBackground() {
-    const randomPick = pickRandom(BACKGROUNDS).name;
-    document.getElementById("background-select").value = randomPick;
-  }
-  
-  // ---------- Ability Score Handlers ----------
-  let currentScores = [10, 10, 10, 10, 10, 10]; // default
-  function rollAbilityScores() {
-    currentScores = roll4d6DropLowest();
-    displayScores();
-  }
-  
-  function standardArray() {
-    currentScores = getStandardArray();
-    displayScores();
-  }
-  
-  function displayScores() {
-    const container = document.getElementById("abilities-display");
-    const labels = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
-    let html = "";
-    currentScores.forEach((sc, i) => {
-      const mod = abilityMod(sc);
-      html += `${labels[i]}: <strong>${sc}</strong> (${mod >= 0 ? "+" : ""}${mod})<br/>`;
-    });
-    container.innerHTML = html;
-  }
-  
-  // ---------- Weapons, Armours, and Proficiencies ----------
-  const SIMPLE_WEAPONS = ["Club", "Dagger", "Handaxe", "Spear", "Sickle", "Light Crossbow"];
-  const MARTIAL_WEAPONS = ["Shortsword"];
-  const IMPROVISED_WEAPON = "Improvised (like a club)";
-  
-  const WEAPON_DATA = {
-    "Club":             { damageDie: "1d4", damageType: "bludgeoning", finesse: false, ranged: false },
-    "Dagger":           { damageDie: "1d4", damageType: "piercing",    finesse: true,  ranged: false },
-    "Handaxe":          { damageDie: "1d6", damageType: "slashing",    finesse: false, ranged: false },
-    "Spear":            { damageDie: "1d6", damageType: "piercing",    finesse: false, ranged: false },
-    "Sickle":           { damageDie: "1d4", damageType: "slashing",    finesse: false, ranged: false },
-    "Light Crossbow":   { damageDie: "1d8", damageType: "piercing",    finesse: false, ranged: true  },
-    "Shortsword":       { damageDie: "1d6", damageType: "piercing",    finesse: true,  ranged: false },
-    "Improvised (like a club)": { damageDie: "1d4", damageType: "bludgeoning", finesse: false, ranged: false },
-    "Arcane Bolt (staff)": {
-      damageDie: "1d6",
-      damageType: "force",
-      ranged: true,
-      finesse: false,
-      useInt: true
-    }
-  };
-  
-  // Skills grouped by ability score
+
+  // ---------- The rules of level 0 ----------
+  const PROF_BONUS = 1;
+  const ABILITIES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+  const ABILITY_NAMES = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
+
   const SKILLS_BY_ABILITY = {
     STR: ["Athletics"],
     DEX: ["Acrobatics", "Sleight of Hand", "Stealth"],
@@ -1097,280 +2287,284 @@
     WIS: ["Animal Handling", "Insight", "Medicine", "Perception", "Survival"],
     CHA: ["Deception", "Intimidation", "Performance", "Persuasion"]
   };
+  const ALL_SKILLS = Object.values(SKILLS_BY_ABILITY).flat();
 
-  const ARMORS = [
-    { name: "No Armour",       baseAC: 10, dexCap: null },
-    { name: "Padded Armour",   baseAC: 11, dexCap: null },
-    { name: "Leather Armour",  baseAC: 11, dexCap: null },
-    { name: "Hide Armour",     baseAC: 12, dexCap: 2 }
-  ];
-  
-  const BACKGROUND_WEAPONS = {
-    "Mage": ["Arcane Bolt (staff)"],
-    "Sage": ["Club", "Dagger"],
-    "Criminal/Spy": ["Dagger", "Shortsword", "Light Crossbow", IMPROVISED_WEAPON],
-    "Folk Hero": ["Sickle", "Club", "Spear", IMPROVISED_WEAPON],
-    "Outlander": ["Spear", "Handaxe", "Club"],
-    "Soldier": ["Spear", "Shortsword", "Handaxe"],
-    "Mercenary Captain": ["Shortsword", "Spear", "Handaxe"],
-    "Courtier": ["Dagger"],
-    "Cartographer": ["Club", "Handaxe", IMPROVISED_WEAPON],
-    "Gunsmith": ["Dagger", IMPROVISED_WEAPON],
-    "Wealthy Merchant": ["Dagger", "Club"],
-    "Contractor": ["Club", "Handaxe", IMPROVISED_WEAPON],
-    "Store Clerk": ["Club", IMPROVISED_WEAPON],
-    "Customer Service Worker": [IMPROVISED_WEAPON]
+  const STANDARD_LANGUAGES = ["Dwarvish", "Elvish", "Giant", "Gnomish", "Goblin", "Halfling", "Orc"];
+  const ARTISAN_TOOLS = ["Brewer's supplies", "Carpenter's tools", "Cobbler's tools", "Cook's utensils", "Glassblower's tools", "Leatherworker's tools", "Mason's tools", "Potter's tools", "Smith's tools", "Tinker's tools", "Weaver's tools", "Woodcarver's tools"];
+
+  // Youngest and oldest a working soul of each race is likely to be
+  const RACE_AGES = {
+    "Dwarf": [40, 300], "Elf": [90, 600], "Halfling": [18, 120], "Human": [16, 72], "Dragonborn": [15, 68],
+    "Gnome": [35, 380], "Half-Elf": [18, 160], "Half-Orc": [14, 64], "Tiefling": [17, 80]
   };
-  
-  const BACKGROUND_PROFICIENCIES = {
-    "Soldier": "martial",
-    "Outlander": "simple",
-    "Criminal/Spy": "simple",
-    "Folk Hero": "simple",
-    "Sage": "simple",
-    "Mage": "simple",
-    "Mercenary Captain": "martial",
-    "Courtier": "simple",
-    "Cartographer": "simple",
-    "Gunsmith": "simple",
-    "Wealthy Merchant": "simple",
-    "Contractor": "simple",
-    "Store Clerk": "simple",
-    "Customer Service Worker": "simple"
-  };
-  
-  const RANDOM_EQUIPMENT_ITEMS = [
-    "Mysterious Amulet", "Battered Spyglass", "Pocket Watch", "Ornate Quill",
-    "Leather-bound Journal", "Faded Map", "Flask of Unknown Liquid", "Silver Pocket Mirror",
-    "Vial of Rare Perfume", "Gambler's Dice", "Signet Ring", "Tattered Parchment",
-    "Shimmering Dust", "Worn Leather Bookmark", "Carved Wooden Figurine", "Tiny Mysterious Key",
-    "Polished Obsidian Stone", "Brass Compass", "Ancient Coin Fragment", "Richly Embroidered Cloth",
-    "Cracked Mug", "Rusty Spoon", "Faded Letter", "Worn-out Boot", "Bent Nail", "Dented Shield",
-    "Old Quill", "Moldy Bread Slice", "Stained Handkerchief", "Tattered Pouch", "Bent Key",
-    "Frayed Rope", "Broken Lens", "Smudged Eyeglasses", "Dusty Tome", "Worn-out Page",
-    "Faded Banner", "Cracked Cup", "Tarnished Spoon", "Soggy Bread", "Bent Spoon", "Dull Knife",
-    "Old Candle Stub", "Chewed Pencil", "Rusted Chain", "Frayed Scarf", "Empty Flask",
-    "Cracked Mirror", "Muddy Boot", "Broken Arrow", "Wobbly Chair Leg", "Stale Biscuit",
-    "Crumpled Receipt", "Used Napkin", "Tattered Scroll", "Old Coin", "Scratched Lens", "Bent Nail",
-    "Dusty Rope", "Chewed Gum", "Half-empty Ink Bottle", "Soggy Parchment", "Stained Letter",
-    "Rusty Key", "Worn-out Book Cover", "Battered Wallet", "Crumbled Cookie", "Dull Pencil",
-    "Old Doorknob", "Torn Page", "Smudged Quill", "Bent Branch", "Cracked Tile", "Mildewed Cloth",
-    "Broken Bottle", "Scratched Plate", "Faded Picture", "Dented Can", "Worn-out Belt", "Frayed Cord",
-    "Chewed Bootlace", "Cracked Eggshell", "Moldy Cheese Slice", "Bent Spoon", "Tarnished Medallion",
-    "Cracked Platter", "Old Rag", "Splintered Wood", "Mossy Stone", "Cracked Jug", "Dented Bucket",
-    "Stained Apron", "Worn-out Gloves", "Rusty Hinge", "Smudged Glass", "Mildewed Paper", "Frayed Ribbon",
-    "Old Button", "Chipped Mug", "Cracked Doorknob"
+
+  const DRACONIC_ANCESTRY = [
+    ["black", "acid", "30 ft line, Dex"], ["blue", "lightning", "30 ft line, Dex"], ["brass", "fire", "30 ft line, Dex"], ["bronze", "lightning", "30 ft line, Dex"],
+    ["copper", "acid", "30 ft line, Dex"], ["gold", "fire", "15 ft cone, Dex"], ["green", "poison", "15 ft cone, Con"], ["red", "fire", "15 ft cone, Dex"],
+    ["silver", "cold", "15 ft cone, Con"], ["white", "cold", "15 ft cone, Con"]
   ];
-  
-  function addRandomEquipment(equipmentArray) {
-    const extraItem = pickRandom(RANDOM_EQUIPMENT_ITEMS);
-    equipmentArray.push(extraItem);
-    return equipmentArray;
+
+  // [damage die, damage type, options]. finesse: the better of STR and DEX;
+  // ranged: DEX; int: INT. note: printed on the sheet beside the damage.
+  const WEAPON_DATA = {
+    // Proper weapons
+    "Club":                ["1d4", "bludgeoning"],
+    "Dagger":              ["1d4", "piercing", { finesse: true, note: "can be thrown 20/60 ft" }],
+    "Handaxe":             ["1d6", "slashing", { note: "can be thrown 20/60 ft" }],
+    "Spear":               ["1d6", "piercing", { note: "can be thrown 20/60 ft" }],
+    "Sickle":              ["1d4", "slashing"],
+    "Quarterstaff":        ["1d6", "bludgeoning"],
+    "Shortsword":          ["1d6", "piercing", { finesse: true }],
+    "Dress Sword":         ["1d6", "piercing", { finesse: true }],
+    "Halberd":             ["1d10", "slashing", { note: "two hands, reach 10 ft" }],
+    "Headsman's Axe":      ["1d10", "slashing", { note: "two hands" }],
+    "Harpoon":             ["1d6", "piercing", { note: "can be thrown 20/60 ft" }],
+    "Fishing Spear":       ["1d6", "piercing", { note: "can be thrown 20/60 ft" }],
+    "Throwing Knives":     ["1d4", "piercing", { finesse: true, note: "can be thrown 20/60 ft" }],
+    "Sling":               ["1d4", "bludgeoning", { ranged: true, note: "range 30/120 ft" }],
+    "Shortbow":            ["1d6", "piercing", { ranged: true, note: "range 80/320 ft, 20 arrows" }],
+    "Light Crossbow":      ["1d8", "piercing", { ranged: true, note: "range 80/320 ft, 20 bolts" }],
+    "Flintlock Pistol":    ["1d10", "piercing", { ranged: true, note: "range 30/90 ft, an action to reload, 6 shots" }],
+    "Fowling Piece":       ["1d10", "piercing", { ranged: true, note: "range 40/120 ft, an action to reload, 6 shots" }],
+    "Arcane Bolt (staff)": ["1d6", "force", { int: true, note: "range 60 ft" }],
+    // Heavy tools of the trade
+    "Baker's Peel":        ["1d6", "bludgeoning", { note: "two hands" }],
+    "Billhook":            ["1d6", "slashing"],
+    "Blowpipe Iron":       ["1d6", "bludgeoning"],
+    "Boathook":            ["1d6", "piercing"],
+    "Cargo Hook":          ["1d6", "piercing"],
+    "Cleaver":             ["1d6", "slashing"],
+    "Felling Axe":         ["1d8", "slashing", { note: "two hands" }],
+    "Hoe":                 ["1d4", "slashing"],
+    "Lantern Pole":        ["1d6", "bludgeoning"],
+    "Mash Paddle":         ["1d6", "bludgeoning", { note: "two hands" }],
+    "Oar":                 ["1d6", "bludgeoning", { note: "two hands" }],
+    "Pickaxe":             ["1d6", "piercing"],
+    "Pitchfork":           ["1d6", "piercing"],
+    "Salt Rake":           ["1d6", "piercing", { note: "two hands" }],
+    "Scythe":              ["1d8", "slashing", { note: "two hands" }],
+    "Shepherd's Crook":    ["1d6", "bludgeoning"],
+    "Shovel":              ["1d6", "bludgeoning"],
+    "Sledgehammer":        ["1d8", "bludgeoning", { note: "two hands" }],
+    "Smith's Hammer":      ["1d6", "bludgeoning"],
+    "Washing Paddle":      ["1d6", "bludgeoning", { note: "two hands" }],
+    // Small and nimble ones
+    "Awl":                 ["1d4", "piercing", { finesse: true }],
+    "Bodkin":              ["1d4", "piercing", { finesse: true }],
+    "Cheese Wire":         ["1d4", "slashing", { finesse: true }],
+    "Drawknife":           ["1d4", "slashing", { finesse: true }],
+    "Fine Screwdriver":    ["1d4", "piercing", { finesse: true }],
+    "Gutting Knife":       ["1d4", "slashing", { finesse: true }],
+    "Hat Pin":             ["1d4", "piercing", { finesse: true }],
+    "Kitchen Knife":       ["1d4", "slashing", { finesse: true }],
+    "Marlinspike":         ["1d4", "piercing", { finesse: true }],
+    "Oyster Knife":        ["1d4", "piercing", { finesse: true }],
+    "Penknife":            ["1d4", "piercing", { finesse: true }],
+    "Puppet Stick":        ["1d4", "bludgeoning", { finesse: true }],
+    "Razor":               ["1d4", "slashing", { finesse: true }],
+    "Shears":              ["1d4", "piercing", { finesse: true }],
+    "Shuttle":             ["1d4", "bludgeoning", { finesse: true }],
+    "Skinning Knife":      ["1d4", "slashing", { finesse: true }],
+    "Whip":                ["1d4", "slashing", { finesse: true, note: "reach 10 ft" }],
+    "Juggling Club":       ["1d4", "bludgeoning", { finesse: true, note: "can be thrown 20/60 ft" }],
+    // Whatever comes to hand at work
+    "Bare Knuckles":       ["1d4", "bludgeoning"],
+    "Battered Lute":       ["1d4", "bludgeoning", { note: "out of tune ever after" }],
+    "Belaying Pin":        ["1d4", "bludgeoning"],
+    "Bone Saw":            ["1d4", "slashing"],
+    "Brass Handbell":      ["1d4", "bludgeoning", { note: "very loud" }],
+    "Brick":               ["1d4", "bludgeoning", { note: "can be thrown 20/60 ft" }],
+    "Bucket":              ["1d4", "bludgeoning"],
+    "Candlestick":         ["1d4", "bludgeoning"],
+    "Carpenter's Hammer":  ["1d4", "bludgeoning"],
+    "Chimney Brush":       ["1d4", "bludgeoning", { note: "reach 10 ft" }],
+    "Clay Pot":            ["1d4", "bludgeoning", { note: "can be thrown 20/60 ft" }],
+    "Cudgel":              ["1d4", "bludgeoning"],
+    "Curling Iron":        ["1d4", "fire", { note: "while hot" }],
+    "Flour Sack":          ["1d4", "bludgeoning"],
+    "Frying Pan":          ["1d4", "bludgeoning"],
+    "Heavy Ledger":        ["1d4", "bludgeoning"],
+    "Heavy Pestle":        ["1d4", "bludgeoning"],
+    "Hot Iron":            ["1d4", "bludgeoning", { note: "while hot, fire instead" }],
+    "Ladle":               ["1d4", "bludgeoning"],
+    "Mallet":              ["1d4", "bludgeoning"],
+    "Milk Pail":           ["1d4", "bludgeoning"],
+    "Milking Stool":       ["1d4", "bludgeoning"],
+    "Pewter Tankard":      ["1d4", "bludgeoning"],
+    "Pliers":              ["1d4", "piercing"],
+    "Rolling Pin":         ["1d4", "bludgeoning"],
+    "Rope End":            ["1d4", "bludgeoning", { note: "reach 10 ft" }],
+    "Smoke Pot":           ["1d4", "bludgeoning"],
+    "Tongs":               ["1d4", "bludgeoning"],
+    "Umbrella":            ["1d4", "piercing"],
+    "Walking Stick":       ["1d4", "bludgeoning"]
+  };
+
+  // The only thing nobody is trained in: grabbed in a panic, no bonus to hit
+  const IMPROVISED_ITEMS = [
+    "Chair Leg", "Very Stale Loaf", "Frozen Fish", "Somebody Else's Boot", "Large Turnip", "Iron Kettle", "Fence Post", "Wash Basin",
+    "Broken Bottle", "Sock Full of Coins", "Barrel Stave", "Fire Poker", "Ham Bone", "Shop Sign", "Table Lamp", "Framed Portrait", "Garden Gnome", "Wooden Leg"
+  ];
+
+  const ARMOURS = {
+    N: { name: "No armour",       base: 10 },
+    P: { name: "Padded armour",   base: 11, note: "disadvantage on Stealth" },
+    A: { name: "Leather apron",   base: 11 },
+    L: { name: "Leather armour",  base: 11 },
+    H: { name: "Hide armour",     base: 12, dexCap: 2 }
+  };
+
+  // ---------- Decks ----------
+  const deck = {
+    first: makeDeck(FIRST_NAMES), last: makeDeck(LAST_NAMES),
+    race: makeDeck(RACES.map(r => r.name)), background: makeDeck(BACKGROUNDS.map(b => b.name)),
+    trait: makeDeck(PERSONALITY_TRAITS), look: makeDeck(LOOKS), trouble: makeDeck(TROUBLES),
+    trinket: makeDeck(RANDOM_EQUIPMENT_ITEMS), improvised: makeDeck(IMPROVISED_ITEMS)
+  };
+
+  // ---------- The form ----------
+  const el = id => document.getElementById(id);
+  function randomName() { el("name-input").value = deck.first() + " " + deck.last(); }
+  function randomRace() { el("race-select").value = deck.race(); }
+  function randomBackground() { el("background-select").value = deck.background(); }
+
+  function roll4d6DropLowest() {
+    return ABILITIES.map(() => {
+      const rolls = Array.from({ length: 4 }, () => Math.floor(Math.random() * 6) + 1).sort((a, b) => a - b);
+      return rolls[1] + rolls[2] + rolls[3];
+    });
   }
-  
-  // ---------- Weapon & Armour Calculations ----------
-  function isProficientInWeapon(weaponName, backgroundName) {
-    const cat = BACKGROUND_PROFICIENCIES[backgroundName];
-    if (!cat) return false;
-    if (weaponName === "Arcane Bolt (staff)" && backgroundName === "Mage") return true;
-    if (SIMPLE_WEAPONS.includes(weaponName)) return (cat === "simple" || cat === "martial");
-    if (MARTIAL_WEAPONS.includes(weaponName)) return (cat === "martial");
-    return false;
+  function abilityMod(score) { return Math.floor((score - 10) / 2); }
+
+  let currentRolls = null; // six numbers, not yet given to any ability
+  function rollAbilityScores() { currentRolls = roll4d6DropLowest(); displayRolls(); }
+  function standardArray() { currentRolls = [15, 14, 13, 12, 10, 8]; displayRolls(); }
+  function displayRolls() {
+    const sorted = [...currentRolls].sort((a, b) => b - a);
+    el("abilities-display").innerHTML = "<strong>" + sorted.join(", ") + "</strong>. The best two go where the background needs them, the rest fall where they may.";
   }
-  
-  function getRandomWeaponForBackground(bgName) {
-    let weaponsArray = BACKGROUND_WEAPONS[bgName];
-    if (!weaponsArray) weaponsArray = ["Club", "Dagger", IMPROVISED_WEAPON];
-    return pickRandom(weaponsArray);
+
+  // ---------- Building a commoner ----------
+  function assignScores(rolls, key) {
+    const sorted = [...rolls].sort((a, b) => b - a);
+    const scores = {};
+    key.forEach((ability, i) => { scores[ability] = sorted[i]; });
+    const rest = shuffled(sorted.slice(key.length));
+    ABILITIES.filter(a => !key.includes(a)).forEach((a, i) => { scores[a] = rest[i]; });
+    return scores;
   }
-  
-  function computeArmourClass(armour, dexMod) {
-    const effectiveDex = (armour.dexCap !== null) ? Math.min(dexMod, armour.dexCap) : dexMod;
-    return armour.baseAC + (effectiveDex > 0 ? effectiveDex : 0);
-  }
-  
-  function computeWeaponStats(weaponName, scores, isProficient, profBonus) {
-    const data = WEAPON_DATA[weaponName];
-    if (!data) return null;
-    const strMod = abilityMod(scores[0]);
-    const dexMod = abilityMod(scores[1]);
-    const intMod = abilityMod(scores[3]); // INT is index 3
-    let usedMod = strMod;
-    if (data.useInt) {
-      usedMod = intMod;
-    } else if (data.ranged) {
-      usedMod = dexMod;
-    } else if (data.finesse) {
-      usedMod = Math.max(strMod, dexMod);
-    }
-    const attackBonus = usedMod + (isProficient ? profBonus : 0);
-    return {
-      name: weaponName,
-      damageDie: data.damageDie,
-      damageType: data.damageType,
-      attackBonus: attackBonus,
-      abilityMod: usedMod
-    };
-  }
-  
-  // ---------- Character Generation ----------
-  function parseUserName(fullInput) {
-    const parts = fullInput.trim().split(/\s+/);
-    let firstName = "";
-    let lastName = "";
-    if (parts.length === 1) {
-      firstName = parts[0];
-    } else {
-      firstName = parts[0];
-      lastName = parts[parts.length - 1];
-    }
-    return { firstName, lastName };
-  }
-  
-  function generateCharacter() {
-    // 1. Read Name
-    const rawName = document.getElementById("name-input").value.trim() || "Unnamed Hero";
-    let { firstName, lastName } = parseUserName(rawName);
-    
-    // 2. Race & Background Selection
-    const raceSelected = document.getElementById("race-select").value;
-    const raceData = RACES.find(r => r.name === raceSelected);
-    if (!raceData) { alert("Please select a race."); return; }
-    const bgSelected = document.getElementById("background-select").value;
-    const bgData = BACKGROUNDS.find(b => b.name === bgSelected);
-    if (!bgData) { alert("Please select a background."); return; }
-    
-    // 3. Possibly add a Nickname
-    if (bgData.nicknames && bgData.nicknames.length > 0 && Math.random() < 0.2) {
-      const nick = pickRandom(bgData.nicknames);
-      firstName += ` "${nick}"`;
-    }
-    
-    // 4. Apply Race Ability Score Bonuses
-    const ABIL_ORDER = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
-    let finalScores = [...currentScores];
-    for (const [ability, bonus] of Object.entries(raceData.abilityScoreBonuses)) {
+
+  function buildCommoner(typedName, race, bg, rolls) {
+    const c = { race: race.name, background: bg.name, speed: race.speed };
+
+    // Name, now and then with a nickname from the trade
+    const words = typedName.trim().split(/\s+/);
+    if (Math.random() < 0.2) words.splice(1, 0, `"${pickRandom(bg.nicknames)}"`);
+    c.name = words.join(" ");
+
+    const [young, old] = RACE_AGES[race.name];
+    c.age = Math.round(young + (old - young) * Math.pow(Math.random(), 1.4));
+
+    // Ability scores: the trade first, then the race
+    c.scores = assignScores(rolls, bg.key);
+    for (const [ability, bonus] of Object.entries(race.abilityScoreBonuses)) {
       if (ability === "PLUS_TWO_OTHERS") {
-        finalScores[1] += 1; // DEX
-        finalScores[2] += 1; // CON
+        const others = [...new Set([...bg.key, "DEX", "CON"])].filter(a => a !== "CHA").slice(0, 2);
+        others.forEach(a => { c.scores[a] += bonus; });
       } else {
-        const idx = ABIL_ORDER.indexOf(ability);
-        if (idx !== -1) finalScores[idx] += bonus;
+        c.scores[ability] += bonus;
       }
     }
-    
-    // 5. Select Personality Traits
-    const chosenTraits = pickMultipleDistinct(PERSONALITY_TRAITS, 2);
-    
-    // 6. Determine Level (Proficiency Bonus)
-    const levelChoice = document.getElementById("level-select").value;
-    const profBonus = levelChoice === "0.5" ? 1 : 0;
-    
-    // 7. Pick Random Weapon & Armour
-    const chosenWeapon = getRandomWeaponForBackground(bgData.name);
-    const proficient = isProficientInWeapon(chosenWeapon, bgData.name);
-    const weaponStats = computeWeaponStats(chosenWeapon, finalScores, proficient, profBonus);
-    
-    const chosenArmour = pickRandom(ARMORS);
-    const dexMod = abilityMod(finalScores[1]);
-    const computedAC = computeArmourClass(chosenArmour, dexMod);
-    
-    // 8. Compile Final Details
-    const fullNameFinal = lastName ? firstName + " " + lastName : firstName;
-    const featuresList = raceData.features.length ? raceData.features.map(f => `- ${f}`).join("<br/>") : "None";
-    const raceLangs = raceData.languages.join(", ");
-    
-    // Clone and augment background equipment
-    let finalEquipment = bgData.equipment.slice();
-    finalEquipment = addRandomEquipment(finalEquipment);
-    const bgEquipmentList = finalEquipment.map(eq => `- ${eq}`).join("<br/>");
-    
-    const bgSkills = bgData.skillProficiencies ? bgData.skillProficiencies.join(", ") : "None";
-    const bgLangs = (bgData.languages && bgData.languages.length > 0) ? bgData.languages.join(", ") : "None";
+    c.mods = {};
+    ABILITIES.forEach(a => { c.mods[a] = abilityMod(c.scores[a]); });
 
-    // Collect all proficient skills (background + race features)
-    let allProficientSkills = bgData.skillProficiencies ? [...bgData.skillProficiencies] : [];
-    // Check for race-granted skill proficiencies
-    if (raceData.name === "Elf") {
-      allProficientSkills.push("Perception"); // Keen Senses
+    // Skills: two from the background, plus whatever the race brings
+    const skills = [...bg.skillProficiencies];
+    const learn = skill => skills.push(skill && !skills.includes(skill) ? skill : pickRandom(ALL_SKILLS.filter(s => !skills.includes(s))));
+    if (race.name === "Elf") learn("Perception");
+    if (race.name === "Half-Orc") learn("Intimidation");
+    if (race.name === "Half-Elf") { learn(); learn(); }
+    c.proficient = skills;
+    c.skills = {};
+    for (const [ability, list] of Object.entries(SKILLS_BY_ABILITY)) {
+      list.forEach(s => { c.skills[s] = c.mods[ability] + (skills.includes(s) ? PROF_BONUS : 0); });
     }
 
-    // Output the generated character
-    const outputDiv = document.getElementById("output");
-    outputDiv.style.display = "block";
-    outputDiv.classList.add("generated");
-    document.getElementById("charName").innerHTML = fullNameFinal;
-    document.getElementById("charRace").innerHTML = `
-      <strong>Race:</strong> ${raceData.name}<br/>
-      <em>Speed:</em> ${raceData.speed} ft<br/>
-      <em>Features:</em><br/> ${featuresList}
-    `;
- document.getElementById("charBackground").innerHTML = `
-      <strong>Background:</strong> ${bgData.name}<br/>
-      <em>Skill Proficiencies:</em> ${bgSkills}<br/>
-      <em>Feature:</em> <strong>${bgData.feature}</strong><br/>
-      <small>${bgData.featureDesc}</small>
-    `;
-    document.getElementById("charAbilityScores").innerHTML = formatAbilityScores(finalScores, allProficientSkills, profBonus);
-    document.getElementById("charProficiencies").innerHTML = `
-      <strong>Proficiencies (From BG, at Level ${levelChoice}):</strong><br/>
-      Weapon Category: ${BACKGROUND_PROFICIENCIES[bgData.name] || "None"}<br/>
-      Background Skills: ${bgSkills}
-    `;
-    document.getElementById("charLanguages").innerHTML = `
-      <strong>Languages:</strong><br/>
-      From Race: ${raceLangs}<br/>
-      From Background: ${bgLangs}
-    `;
-    
-    let eqHTML = `<strong>Starting Equipment:</strong><br/>${bgEquipmentList}`;
-    if (weaponStats) {
-      eqHTML += `
-        <br/><br/><strong>Weapon:</strong> ${weaponStats.name}<br/>
-        <em>Attack Bonus:</em> ${weaponStats.attackBonus >= 0 ? "+" : ""}${weaponStats.attackBonus} ${proficient ? "(proficient)" : "(not proficient)"}<br/>
-        <em>Damage:</em> ${weaponStats.damageDie} ${weaponStats.abilityMod >= 0 ? "+" : ""}${weaponStats.abilityMod} (${weaponStats.damageType})
-      `;
-    }
-    eqHTML += `<br/><br/><strong>Armour:</strong> ${chosenArmour.name} (AC = ${computedAC})`;
-    document.getElementById("charEquipment").innerHTML = eqHTML;
-    
-    const traitsHTML = `
-      <h3>Personality Traits</h3>
-      <ul>
-        <li>${chosenTraits[0]}</li>
-        <li>${chosenTraits[1]}</li>
-      </ul>
-    `;
-    document.getElementById("charTraits").innerHTML = traitsHTML;
-    
-    document.getElementById("printButton").style.display = "inline-block";
-    document.getElementById("downloadPdfButton").style.display = "inline-block";
-  }
+    // Vital numbers
+    c.hp = Math.max(4, bg.hitDie + c.mods.CON); // never frailer than the rulebook's commoner
+    c.hitDie = bg.hitDie;
+    c.initiative = c.mods.DEX;
+    c.passive = 10 + c.skills["Perception"];
+    const armour = ARMOURS[pickRandom(bg.armour.split(""))];
+    const dex = armour.dexCap === undefined ? c.mods.DEX : Math.min(c.mods.DEX, armour.dexCap);
+    c.ac = armour.base + dex;
+    c.armour = armour.name + (armour.note ? ` (${armour.note})` : "");
 
-  function formatAbilityScores(scoresArr, proficientSkills = [], profBonus = 0) {
-    const labels = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
-    let out = "<strong>Ability Scores & Skills:</strong><br/><div style='text-align: left; display: inline-block;'>";
-    scoresArr.forEach((sc, i) => {
-      const abil = labels[i];
-      const mod = abilityMod(sc);
-      const modStr = (mod >= 0 ? "+" : "") + mod;
-      out += `<strong>${abil}: ${sc}</strong> (${modStr})<br/>`;
+    // Weapon: folk are trained in the tools of their own trade
+    let weapon = pickRandom(bg.weapons);
+    const trained = weapon !== IMPROVISED;
+    let [die, type, opt = {}] = trained ? WEAPON_DATA[weapon] : ["1d4", "bludgeoning", { note: "improvised, no training" }];
+    if (!trained) weapon = deck.improvised();
+    const mod = opt.int ? c.mods.INT : opt.ranged ? c.mods.DEX : opt.finesse ? Math.max(c.mods.STR, c.mods.DEX) : c.mods.STR;
+    c.weapon = {
+      name: weapon, note: opt.note || "", type,
+      attack: signed(mod + (trained ? PROF_BONUS : 0)),
+      damage: die + (mod ? " " + (mod > 0 ? "+ " : "- ") + Math.abs(mod) : "")
+    };
 
-      const skills = SKILLS_BY_ABILITY[abil];
-      if (skills && skills.length > 0) {
-        skills.forEach(skill => {
-          const isProficient = proficientSkills.includes(skill);
-          const skillMod = mod + (isProficient ? profBonus : 0);
-          const skillModStr = (skillMod >= 0 ? "+" : "") + skillMod;
-          const checkbox = isProficient ? "☑" : "☐";
-          out += `&nbsp;&nbsp;${checkbox} ${skill} (${skillModStr})<br/>`;
-        });
+    // Tools, languages and belongings, with every open choice made
+    c.tools = bg.tools === "*" ? pickRandom(ARTISAN_TOOLS) : bg.tools;
+    const spoken = race.languages.filter(l => !/extra language/i.test(l));
+    let unknown = race.languages.length - spoken.length;
+    (bg.languages || []).forEach(l => {
+      if (/^Two/.test(l)) unknown += 2;
+      else if (/^One/.test(l)) unknown += 1;
+      else spoken.push(l);
+    });
+    c.languages = spoken.concat(shuffled(STANDARD_LANGUAGES.filter(l => !spoken.includes(l))).slice(0, unknown));
+
+    c.equipment = [];
+    bg.equipment.forEach(item => {
+      const purse = item.match(/(\d+) gp$/);
+      if (purse) {
+        const gp = Math.max(1, Math.round(purse[1] * (0.5 + Math.random())));
+        c.coin = `${gp} gp, ${Math.floor(Math.random() * 10)} sp, ${Math.floor(Math.random() * 10)} cp`;
+      } else {
+        c.equipment.push(item.replace("Set of artisan's tools (one of your choice)", c.tools));
       }
     });
-    out += "</div>";
-    return out;
+    c.trinket = deck.trinket();
+
+    // Race features
+    c.features = race.features.slice();
+    if (race.name === "Dragonborn") {
+      const [colour, damage, shape] = pickRandom(DRACONIC_ANCESTRY);
+      const dc = 8 + PROF_BONUS + c.mods.CON;
+      c.features = [
+        `Draconic Ancestry (${colour} dragon)`,
+        `Breath Weapon (once per short rest: 2d6 ${damage}, ${shape} save DC ${dc} for half)`,
+        `Damage Resistance (${damage})`
+      ];
+    }
+    c.feature = bg.feature;
+    c.featureDesc = bg.featureDesc;
+
+    c.look = deck.look();
+    c.traits = [deck.trait(), deck.trait()];
+    c.trouble = deck.trouble();
+    return c;
   }
-  
+
+  let current = null; // the commoner on screen, and in the PDF
+
+  function generateCharacter() {
+    const race = RACES.find(r => r.name === (el("race-select").value || deck.race()));
+    const bg = BACKGROUNDS.find(b => b.name === (el("background-select").value || deck.background()));
+    const name = el("name-input").value.trim() || deck.first() + " " + deck.last();
+    current = buildCommoner(name, race, bg, currentRolls || roll4d6DropLowest());
+    showCommoner(current);
+  }
+
   function fullRandom() {
     randomName();
     randomRace();
@@ -1378,185 +2572,305 @@
     rollAbilityScores();
     generateCharacter();
   }
-  
-  // ---------- PDF Export (self-contained, no external libraries) ----------
-  // Builds a valid PDF byte-for-byte using the standard Courier fonts (no
-  // font embedding required) and hands it to the browser as a download.
-  // Text is read straight from the rendered #output block so the PDF always
-  // matches what the player sees on screen.
 
-  // Reduce the rendered text to plain ASCII the standard PDF fonts can draw.
-  function pdfAsciiSafe(str) {
-    return str
-      .replace(/☑/g, "[x]")   // ☑ checked
-      .replace(/☐/g, "[ ]")   // ☐ unchecked
-      .replace(/[‘’]/g, "'")
-      .replace(/[“”]/g, '"')
-      .replace(/[–—]/g, "-")
-      .replace(/•/g, "-")     // bullet
-      .replace(/ /g, " ")     // nbsp
-      .replace(/[^\x20-\x7E]/g, ""); // drop anything else unprintable
+  // ---------- On screen ----------
+  function subtitle(c) { return `${c.race} ${c.background}, aged ${c.age}`; }
+
+  function showCommoner(c) {
+    const e = escapeHtml;
+    const stat = (label, value) => `<div class="stat"><b>${e(value)}</b><span>${label}</span></div>`;
+    const list = items => `<ul>${items.map(i => `<li>${e(i)}</li>`).join("")}</ul>`;
+    const abilities = ABILITIES.map(a => `
+      <div class="ability">
+        <div class="score"><span>${ABILITY_NAMES[a]}</span><b>${signed(c.mods[a])}</b><small>${c.scores[a]}</small></div>
+        <ul>${SKILLS_BY_ABILITY[a].map(s => {
+          const known = c.proficient.includes(s);
+          return `<li${known ? ' class="known"' : ""}>${known ? "☑" : "☐"} ${s} <b>${signed(c.skills[s])}</b></li>`;
+        }).join("")}</ul>
+      </div>`).join("");
+
+    const out = el("output");
+    out.innerHTML = `
+      <h2 id="charName">${e(c.name)}</h2>
+      <p class="sub">${e(subtitle(c))}</p>
+      <div class="stats">
+        ${stat("Hit points", c.hp)}${stat("Armour class", c.ac)}${stat("Initiative", signed(c.initiative))}
+        ${stat("Speed", c.speed + " ft")}${stat("Passive Perception", c.passive)}${stat("Proficiency", signed(PROF_BONUS))}
+      </div>
+      <div class="columns">
+        <div id="charAbilityScores">${abilities}</div>
+        <div>
+          <h3>Weapon</h3>
+          <p><strong>${e(c.weapon.name)}</strong>: ${e(c.weapon.attack)} to hit, ${e(c.weapon.damage)} ${e(c.weapon.type)}${c.weapon.note ? `<br/><small>${e(c.weapon.note)}</small>` : ""}</p>
+          <h3>Armour</h3>
+          <p>${e(c.armour)}</p>
+          <h3>${e(c.feature)}</h3>
+          <p>${e(c.featureDesc)}</p>
+          ${c.features.length ? `<h3>${e(c.race)} features</h3>${list(c.features)}` : ""}
+          <h3>Belongings</h3>
+          ${list([...c.equipment, c.trinket])}
+          <p><strong>Purse:</strong> ${e(c.coin)}</p>
+          <p><strong>Tools:</strong> ${e(c.tools)}<br/><strong>Languages:</strong> ${e(c.languages.join(", "))}</p>
+        </div>
+      </div>
+      <div id="charTraits">
+        <h3>Who you are</h3>
+        <p><strong>People notice</strong> ${e(c.look)}.</p>
+        <ul class="traits">${c.traits.map(t => `<li>${e(t)}</li>`).join("")}</ul>
+        <p><strong>Your trouble:</strong> <em>${e(c.trouble)}</em></p>
+      </div>`;
+    out.style.display = "block";
+    el("printButton").style.display = "inline-block";
+    el("downloadPdfButton").style.display = "inline-block";
   }
 
-  // Escape the three characters that are special inside a PDF ( ) string.
-  function pdfEscape(str) {
-    return str.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  // ---------- PDF Export (no external libraries) ----------
+  // Draws a one-page A4 character sheet in the classic 5e arrangement, line by
+  // line, with the site's own fonts (PDF_FONTS, resources/commoner-pdf-fonts.js).
+
+  // Text becomes Windows-1252, one byte a letter: é, ö and ñ survive, rarer marks lose their accent.
+  const PDF_PUNCTUATION = { "‘": "\x91", "’": "\x92", "“": "\x93", "”": "\x94", "–": "\x96", "—": "\x97" };
+  function pdfSafe(str) {
+    return String(str)
+      .replace(/(^|[\s(])"/g, "$1“").replace(/"/g, "”").replace(/'/g, "’")
+      .replace(/(^|[\s(d\d])-(?=\d)/g, "$1–") // a true minus for -2
+      .replace(/[^\x20-\x7E\xA1-\xFF]/g, ch => PDF_PUNCTUATION[ch] || ch.normalize("NFD").replace(/[^\x20-\x7E]/g, ""));
+  }
+  function pdfWidth(str, font, size) {
+    let w = 0;
+    for (const ch of str) w += PDF_FONTS[font].widths[ch.charCodeAt(0) - 32] || 0;
+    return w * size / 1000;
   }
 
-  // Turn the rendered output HTML into structured text lines. Done from the
-  // markup (not innerText) so line breaks are deterministic and don't depend
-  // on browser layout quirks. Leading indentation (from &nbsp;) is preserved.
-  function pdfExtractLines(el) {
-    let html = el.innerHTML
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<li[^>]*>/gi, "- ")
-      .replace(/<hr\s*\/?>/gi, "\n")
-      .replace(/<\/(div|p|h[1-6]|li|ul|ol)>/gi, "\n")
-      .replace(/<[^>]+>/g, ""); // strip any remaining tags
-    const decoder = document.createElement("textarea");
-    const lines = [];
-    let prevBlank = false;
-    html.split("\n").forEach(raw => {
-      decoder.innerHTML = raw;
-      // Decode entities, strip the leading/trailing source-code indentation
-      // baked into the template literals, then render the intentional
-      // &nbsp; skill-row indentation as real spaces.
-      const line = decoder.value
-        .replace(/^[ \t\r\n]+/, "")
-        .replace(/[ \t\r\n]+$/, "")
-        .replace(/\u00A0/g, " ");
-      const blank = line.trim() === "";
-      if (blank && prevBlank) return; // collapse runs of blank lines
-      lines.push(line);
-      prevBlank = blank;
+  function drawSheet(c) {
+    const INK = "0.12 0.14 0.15", TEAL = "0.13 0.34 0.36", COPPER = "0.62 0.36 0.18", GREY = "0.4 0.45 0.46", MIST = "0.92 0.955 0.95", LINE = "0.75 0.82 0.82";
+    const SHORT = { STR: "Str", DEX: "Dex", CON: "Con", INT: "Int", WIS: "Wis", CHA: "Cha" };
+    let s = "";
+    let tight = false; // set when a box cannot hold its text even at the smallest size
+
+    // --- Pen strokes. y is measured from the top of the page, as on a web page ---
+    const n = v => +v.toFixed(2);
+    const raw = (x, y, bytes, font, size, colour) => {
+      s += `BT ${colour} rg /${font} ${size} Tf ${n(x)} ${n(842 - y)} Td (${bytes.replace(/[\\()]/g, "\\$&")}) Tj ET\n`;
+    };
+    // Shrinks to fit when given a width. align: 0 left, 0.5 centred, 1 right
+    const text = (x, y, str, font = "R", size = 9, colour = INK, align = 0, width = 0) => {
+      const bytes = pdfSafe(str);
+      while (width && size > 5 && pdfWidth(bytes, font, size) > width) size -= 0.25;
+      raw(x - pdfWidth(bytes, font, size) * align, y, bytes, font, size, colour);
+    };
+    const path = (points, fill, stroke, weight = 0.8) => {
+      s += (fill ? `${fill} rg ` : "") + (stroke ? `${stroke} RG ${weight} w ` : "") +
+        points.map(([x, y], i) => `${n(x)} ${n(842 - y)} ${i ? "l" : "m"}`).join(" ") + ` h ${fill && stroke ? "B" : fill ? "f" : "S"}\n`;
+    };
+    const line = (x, y, w, colour = LINE, weight = 0.5) => { s += `${colour} RG ${weight} w ${n(x)} ${n(842 - y)} m ${n(x + w)} ${n(842 - y)} l S\n`; };
+    const oval = (x, y, rx, ry, fill, stroke = TEAL, weight = 0.8) => {
+      const k = 0.5523, Y = 842 - y;
+      const p = [[rx, 0], [rx, ry * k], [rx * k, ry], [0, ry], [-rx * k, ry], [-rx, ry * k], [-rx, 0], [-rx, -ry * k], [-rx * k, -ry], [0, -ry], [rx * k, -ry], [rx, -ry * k], [rx, 0]].map(([a, b]) => `${n(x + a)} ${n(Y + b)}`);
+      s += `${fill ? fill + " rg " : ""}${stroke} RG ${weight} w ${p[0]} m ${[1, 4, 7, 10].map(i => `${p[i]} ${p[i + 1]} ${p[i + 2]} c`).join(" ")} ${fill ? "B" : "S"}\n`;
+    };
+
+    // --- Frames ---
+    // Corners notched inward, with a hairline inside
+    const notched = (x, y, w, h, d) => [[x + d, y], [x + w - d, y], [x + w - d, y + d], [x + w, y + d], [x + w, y + h - d], [x + w - d, y + h - d], [x + w - d, y + h], [x + d, y + h], [x + d, y + h - d], [x, y + h - d], [x, y + d], [x + d, y + d]];
+    const frame = (x, y, w, h, label) => {
+      path(notched(x, y, w, h, 4), null, TEAL, 1.1);
+      path(notched(x + 2.5, y + 2.5, w - 5, h - 5, 4), null, LINE, 0.5);
+      if (label) text(x + w / 2, y + h - 7, label, "H", 7.5, TEAL, 0.5, w - 16);
+    };
+    // A bar with a round seal at its left: proficiency, inspiration, passive Perception
+    const sealed = (x, y, w, value, label) => {
+      path([[x + 12, y + 2], [x + w - 4, y + 2], [x + w, y + 6], [x + w, y + 18], [x + w - 4, y + 22], [x + 12, y + 22]], null, TEAL, 0.9);
+      oval(x + 13, y + 12, 13, 12, "1 1 1", TEAL, 1.1);
+      if (value) text(x + 13, y + 16.2, value, "B", 12.5, INK, 0.5);
+      text(x + 30, y + 14.8, label, "H", 7.5, TEAL, 0, w - 36);
+    };
+    const dot = (x, y, filled, r = 2.5) => oval(x, y, r, r, filled ? TEAL : null, TEAL, 0.7);
+
+    // --- Running text: pieces of [font, words], wrapped, and shrunk until it fits its box ---
+    const layout = (paras, size, width) => {
+      let y = 0;
+      const out = [];
+      paras.forEach(({ runs, indent = 0, gap = 3, bullet }) => {
+        let x = indent;
+        y += size;
+        if (bullet) out.push([1.8, y - size * 0.28, null]);
+        runs.forEach(([font, str, colour]) => pdfSafe(str).split(" ").forEach(word => {
+          const w = pdfWidth(word, font, size);
+          if (x > indent && x + w > width) { x = indent; y += size * 1.2; }
+          out.push([x, y, word, font, colour || INK]);
+          x += w + pdfWidth(" ", font, size);
+        }));
+        y += gap;
+      });
+      return { out, height: y };
+    };
+    const fill = (x, y, w, h, paras, size = 9.5) => {
+      let l = layout(paras, size, w);
+      while (l.height > h && size > 6.5) { size -= 0.25; l = layout(paras, size, w); }
+      if (l.height > h) tight = true;
+      l.out.forEach(([dx, dy, word, font, colour]) => word === null ? oval(x + dx, y + dy, 1.2, 1.2, COPPER, COPPER, 0.3) : raw(x + dx, y + dy, word, font, size, colour));
+      return y + l.height;
+    };
+    const plain = (str, font = "R") => ({ runs: [[font, str]] });
+    const labelled = (label, str) => ({ runs: [["B", label], ["R", str]] });
+    const bullet = str => ({ runs: [["R", str]], indent: 7, gap: 1.5, bullet: true });
+
+    // Three columns
+    const X = [28, 211, 394], CW = 173, TOP = 106, END = 806;
+
+    // --- Heading: a ribbon for the name, six fields beside it ---
+    path([[28, 40], [240, 40], [240, 84], [28, 84], [36, 62]], MIST, TEAL, 1.1);
+    text(44, 69, c.name, "H", 21, TEAL, 0, 186);
+    text(44, 94, "Character Name", "H", 7, GREY);
+    text(28, 33, "The Evershroud Isles", "H", 9, COPPER);
+    path(notched(232, 28, 335, 66, 4), "1 1 1", null); // the ribbon passes behind
+    frame(232, 28, 335, 66);
+    [["Class & Level", "Commoner 0"], ["Background", c.background], ["Player Name", ""], ["Race", c.race], ["Alignment", ""], ["Age", String(c.age)]].forEach(([label, value], i) => {
+      const x = 246 + (i % 3) * 106, y = i < 3 ? 48 : 77;
+      text(x, y, value, "R", 11, INK, 0, 98);
+      line(x, y + 3, 98, TEAL);
+      text(x, y + 10, label, "H", 6.5, GREY);
     });
-    return lines;
+
+    // --- Left: abilities, saves, skills ---
+    ABILITIES.forEach((a, i) => {
+      const x = X[0], y = TOP + i * 79, w = 56, h = 64;
+      path([[x + 5, y], [x + w - 5, y], [x + w, y + 5], [x + w, y + h - 12], [x + w - 12, y + h], [x + 12, y + h], [x, y + h - 12], [x, y + 5]], MIST, TEAL, 1.1);
+      text(x + w / 2, y + 12, ABILITY_NAMES[a], "H", 7, TEAL, 0.5, w - 6);
+      text(x + w / 2, y + 40, signed(c.mods[a]), "B", 25, INK, 0.5);
+      oval(x + w / 2, y + h, 13, 8.5, "1 1 1", TEAL, 1);
+      text(x + w / 2, y + h + 4, String(c.scores[a]), "B", 11, INK, 0.5);
+    });
+    const sx = X[0] + 64, sw = CW - 64;
+    sealed(sx, TOP, sw, "", "Inspiration");
+    sealed(sx, TOP + 30, sw, signed(PROF_BONUS), "Proficiency Bonus");
+    const row = (y, known, value, name, ability) => {
+      dot(sx + 11, y - 2.8, known);
+      text(sx + 27, y, value, known ? "B" : "R", 9, INK, 0.5);
+      line(sx + 19, y + 1.8, 16);
+      text(sx + 38, y, name, known ? "B" : "R", 8.5, INK, 0, 50);
+      if (ability) text(sx + sw - 7, y, SHORT[ability], "I", 7, GREY, 1);
+    };
+    frame(sx, TOP + 62, sw, 98, "Saving Throws");
+    ABILITIES.forEach((a, i) => row(TOP + 77 + i * 12.6, false, signed(c.mods[a]), ABILITY_NAMES[a]));
+    frame(sx, TOP + 168, sw, 300, "Skills");
+    const skillAbility = {};
+    ABILITIES.forEach(a => SKILLS_BY_ABILITY[a].forEach(skill => { skillAbility[skill] = a; }));
+    Object.keys(skillAbility).sort().forEach((skill, i) => row(TOP + 184 + i * 15.4, c.proficient.includes(skill), signed(c.skills[skill]), skill, skillAbility[skill]));
+    sealed(X[0], 586, CW, String(c.passive), "Passive Wisdom (Perception)");
+    frame(X[0], 618, CW, 80, "Other Proficiencies & Languages");
+    fill(X[0] + 9, 624, CW - 18, 58, [labelled("Tools:", c.tools), labelled("Weapons:", "the tools of the trade"), labelled("Languages:", c.languages.join(", "))]);
+    frame(X[0], 706, CW, END - 706, "How to Play");
+    fill(X[0] + 9, 712, CW - 18, 78, [
+      plain("To try something risky, roll a d20 and add the number beside the skill that fits, or the big ability number if none does."),
+      plain("To attack, roll a d20 and add your attack bonus. Match or beat the target's armour class, then roll the damage.")], 9);
+
+    // --- Middle: staying alive, fighting, belongings ---
+    const mx = X[1], mid = mx + CW / 2;
+    path([[mx + 25.5, TOP], [mx + 47, TOP + 6], [mx + 50, TOP + 6], [mx + 50, TOP + 32], [mx + 40, TOP + 48], [mx + 25.5, TOP + 58], [mx + 11, TOP + 48], [mx + 1, TOP + 32], [mx + 1, TOP + 6], [mx + 4, TOP + 6]], MIST, TEAL, 1.1);
+    text(mx + 25.5, TOP + 31, String(c.ac), "B", 21, INK, 0.5);
+    text(mx + 25.5, TOP + 41, "Armour", "H", 6.5, TEAL, 0.5);
+    text(mx + 25.5, TOP + 48, "Class", "H", 6.5, TEAL, 0.5);
+    [["Initiative", signed(c.initiative)], ["Speed", c.speed + " ft"]].forEach(([label, value], i) => {
+      frame(mx + 58 + i * 60, TOP, 55, 58, label);
+      text(mx + 85.5 + i * 60, TOP + 34, value, "B", 19, INK, 0.5, 46);
+    });
+    frame(mx, 172, CW, 82, "Current Hit Points");
+    text(mx + 10, 186, "Hit Point Maximum", "R", 8.5, GREY);
+    line(mx + 88, 188, 74);
+    text(mx + 125, 186, String(c.hp), "B", 12, INK, 0.5);
+    for (let i = 0; i < c.hp; i++) oval(mid + (i - (c.hp - 1) / 2) * 12, 207, 4.8, 4.8, null, TEAL, 0.9);
+    text(mid, 224, "Cross one off for every point of damage", "I", 7.5, GREY, 0.5);
+    frame(mx, 262, 82, 52, "Hit Dice");
+    text(mx + 41, 290, "1d" + c.hitDie, "B", 16, INK, 0.5);
+    frame(mx + 91, 262, 82, 52, "Death Saves");
+    ["Successes", "Failures"].forEach((label, i) => {
+      text(mx + 100, 279 + i * 14, label, "R", 7.5);
+      for (let j = 0; j < 3; j++) dot(mx + 143 + j * 9.5, 276.5 + i * 14, false, 3.3);
+    });
+    frame(mx, 322, CW, 126, "Attacks");
+    [["Name", 9], ["Bonus", 76], ["Damage", 103]].forEach(([label, dx]) => text(mx + dx, 336, label, "H", 6.5, GREY));
+    const attacks = [
+      [c.weapon.name, c.weapon.attack, c.weapon.damage.replace(/ ([+-]) /, "$1") + " " + c.weapon.type],
+      ["Unarmed Strike", signed(c.mods.STR + PROF_BONUS), Math.max(0, 1 + c.mods.STR) + " bludgeoning"],
+      ["", "", ""]
+    ];
+    attacks.forEach(([name, bonus, damage], i) => {
+      const y = 341 + i * 18;
+      [[7, 66], [75, 24], [101, 65]].forEach(([dx, w]) => path([[mx + dx, y], [mx + dx + w, y], [mx + dx + w, y + 15], [mx + dx, y + 15]], MIST, null));
+      text(mx + 10, y + 10.5, name, "B", 9, INK, 0, 60);
+      text(mx + 87, y + 10.5, bonus, "B", 9.5, INK, 0.5);
+      text(mx + 104, y + 10.5, damage, "R", 8.5, INK, 0, 60);
+    });
+    fill(mx + 9, 397, CW - 18, 36, [
+      ...(c.weapon.note ? [labelled(c.weapon.name + ":", c.weapon.note)] : []), labelled("Wearing:", c.armour)], 8.5);
+    frame(mx, 456, CW, END - 456, "Equipment");
+    const coins = { cp: "", sp: "", ep: "", gp: "", pp: "" };
+    c.coin.split(", ").forEach(part => { const [amount, kind] = part.split(" "); coins[kind] = amount; });
+    Object.entries(coins).forEach(([kind, amount], i) => {
+      const y = 466 + i * 27;
+      path([[mx + 8, y + 5], [mx + 13, y], [mx + 41, y], [mx + 46, y + 5], [mx + 46, y + 16], [mx + 41, y + 21], [mx + 13, y + 21], [mx + 8, y + 16]], MIST, TEAL, 0.8);
+      text(mx + 27, y + 8, kind.toUpperCase(), "H", 6, TEAL, 0.5);
+      text(mx + 27, y + 18, amount, "B", 10.5, INK, 0.5);
+    });
+    const listEnd = fill(mx + 54, 465, CW - 63, 230, [...c.equipment, c.trinket].map(bullet));
+    for (let y = Math.max(listEnd + 18, 622); y < END - 16; y += 17) line(mx + 10, y, CW - 20);
+
+    // --- Right: who they are ---
+    const rx = X[2];
+    frame(rx, TOP, CW, 120, "Personality Traits");
+    fill(rx + 9, TOP + 7, CW - 18, 96, c.traits.map(t => ({ ...plain(t), gap: 6 })), 10);
+    frame(rx, 234, CW, 54, "Appearance");
+    fill(rx + 9, 241, CW - 18, 31, [plain(c.look[0].toUpperCase() + c.look.slice(1) + ".")], 10);
+    frame(rx, 296, CW, 66, "Trouble");
+    fill(rx + 9, 303, CW - 18, 43, [plain(c.trouble)], 10);
+    frame(rx, 370, CW, 262, "Features & Traits");
+    fill(rx + 9, 378, CW - 18, 236, [
+      { runs: [["B", c.feature, COPPER]], gap: 2 }, { runs: [["R", c.featureDesc]], gap: 8 },
+      ...(c.features.length ? [{ runs: [["B", c.race, COPPER]], gap: 2 }] : []), ...c.features.map(bullet)], 10);
+    frame(rx, 640, CW, END - 640, "Notes & Last Words");
+    for (let y = 662; y < END - 16; y += 17) line(rx + 10, y, CW - 20);
+
+    text(297.5, 822, "Unofficial fan content, not approved or endorsed by Wizards of the Coast.", "I", 7, GREY, 0.5);
+    c.tight = tight;
+    return s;
   }
 
-  // Wrap a line to a maximum character count, preserving leading indentation.
-  function pdfWrapLine(line, maxChars) {
-    if (line.length <= maxChars) return [line];
-    const indentMatch = line.match(/^\s*/);
-    const indent = indentMatch ? indentMatch[0] : "";
-    const words = line.trim().split(/\s+/);
-    const out = [];
-    let cur = indent;
-    for (const w of words) {
-      const candidate = cur === indent ? cur + w : cur + " " + w;
-      if (candidate.length > maxChars && cur.trim() !== "") {
-        out.push(cur);
-        cur = indent + w;
-      } else {
-        cur = candidate;
-      }
-    }
-    if (cur.trim() !== "") out.push(cur);
-    return out.length ? out : [line];
+  function buildPdf(content) {
+    const keys = Object.keys(PDF_FONTS);
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << ${keys.map((k, i) => `/${k} ${5 + i * 3} 0 R`).join(" ")} >> >> /Contents 4 0 R >>`,
+      `<< /Length ${content.length} >>\nstream\n${content}endstream`
+    ];
+    keys.forEach((k, i) => {
+      const f = PDF_FONTS[k], at = 5 + i * 3, file = atob(f.data);
+      objects.push(
+        `<< /Type /Font /Subtype /TrueType /BaseFont /${f.name} /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 255 /Widths [${f.widths.join(" ")}] /FontDescriptor ${at + 1} 0 R >>`,
+        `<< /Type /FontDescriptor /FontName /${f.name} /Flags ${f.italic ? 96 : 32} /FontBBox [${f.bbox.join(" ")}] /ItalicAngle ${f.italic ? -10 : 0} /Ascent ${f.ascent} /Descent ${f.descent} /CapHeight 640 /StemV 80 /FontFile2 ${at + 2} 0 R >>`,
+        `<< /Length ${file.length} /Length1 ${f.length} /Filter /FlateDecode >>\nstream\n${file}\nendstream`);
+    });
+    let pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+    const offsets = objects.map((body, i) => {
+      const at = pdf.length;
+      pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+      return at;
+    });
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    offsets.forEach(o => { pdf += String(o).padStart(10, "0") + " 00000 n \n"; });
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    return Uint8Array.from(pdf, ch => ch.charCodeAt(0));
   }
 
   function downloadCharacterPDF() {
-    const output = document.getElementById("output");
-    if (!output || output.style.display === "none") return;
-
-    const title = pdfAsciiSafe((document.getElementById("charName").textContent || "Commoner").trim());
-
-    // Everything the player sees, as visible text lines.
-    const bodyLines = pdfExtractLines(output).map(pdfAsciiSafe);
-    // Drop leading blanks, then the name line (rendered separately as the title).
-    while (bodyLines.length && bodyLines[0].trim() === "") bodyLines.shift();
-    if (bodyLines.length && bodyLines[0].trim() === title.trim()) bodyLines.shift();
-    while (bodyLines.length && bodyLines[0].trim() === "") bodyLines.shift();
-
-    // --- Page geometry (US Letter) ---
-    const pageW = 612, pageH = 792;
-    const margin = 54;
-    const bodySize = 10, bodyLead = 13;
-    const titleSize = 18, titleLead = 26;
-    const maxChars = Math.floor((pageW - 2 * margin) / (bodySize * 0.6)); // Courier is 0.6em wide
-
-    // Break the body into wrapped, drawable lines.
-    const drawLines = [];
-    drawLines.push({ text: title, size: titleSize, bold: true, lead: titleLead });
-    drawLines.push({ text: "", size: bodySize, bold: false, lead: bodyLead }); // spacer
-    for (const line of bodyLines) {
-      if (line.trim() === "") { drawLines.push({ text: "", size: bodySize, bold: false, lead: bodyLead }); continue; }
-      // Bold un-indented "Header:" style lines and section titles.
-      const bold = /^[^\s].*:\s*$/.test(line) || /^(Personality Traits)$/i.test(line.trim());
-      for (const wrapped of pdfWrapLine(line, maxChars)) {
-        drawLines.push({ text: wrapped, size: bodySize, bold, lead: bodyLead });
-      }
-    }
-
-    // --- Paginate into content streams ---
-    const pages = [];
-    let cur = [];
-    let y = pageH - margin;
-    for (const dl of drawLines) {
-      if (y - dl.lead < margin) { pages.push(cur); cur = []; y = pageH - margin; }
-      cur.push({ ...dl, y });
-      y -= dl.lead;
-    }
-    if (cur.length) pages.push(cur);
-    if (!pages.length) pages.push([]);
-
-    const contentStreams = pages.map(pageLines => {
-      let s = "";
-      for (const l of pageLines) {
-        if (l.text === "") continue;
-        const font = l.bold ? "F2" : "F1";
-        s += `BT /${font} ${l.size} Tf ${margin} ${l.y} Td (${pdfEscape(l.text)}) Tj ET\n`;
-      }
-      return s;
-    });
-
-    // --- Assemble PDF objects ---
-    // Object layout: 1 Catalog, 2 Pages, then per page: Page + Content,
-    // then 2 shared font objects.
-    const numPages = pages.length;
-    const objects = [];
-    const pageObjNums = [];
-    for (let i = 0; i < numPages; i++) pageObjNums.push(3 + i * 2);
-    const fontF1Num = 3 + numPages * 2;
-    const fontF2Num = fontF1Num + 1;
-
-    objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
-    objects[2] = `<< /Type /Pages /Kids [${pageObjNums.map(n => n + " 0 R").join(" ")}] /Count ${numPages} >>`;
-    for (let i = 0; i < numPages; i++) {
-      const pageNum = 3 + i * 2;
-      const contentNum = pageNum + 1;
-      objects[pageNum] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] ` +
-        `/Resources << /Font << /F1 ${fontF1Num} 0 R /F2 ${fontF2Num} 0 R >> >> ` +
-        `/Contents ${contentNum} 0 R >>`;
-      const stream = contentStreams[i];
-      objects[contentNum] = `<< /Length ${stream.length} >>\nstream\n${stream}endstream`;
-    }
-    objects[fontF1Num] = "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>";
-    objects[fontF2Num] = "<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>";
-
-    // --- Serialise with a cross-reference table ---
-    let pdf = "%PDF-1.4\n";
-    const offsets = [];
-    for (let i = 1; i < objects.length; i++) {
-      offsets[i] = pdf.length;
-      pdf += `${i} 0 obj\n${objects[i]}\nendobj\n`;
-    }
-    const xrefStart = pdf.length;
-    const total = objects.length; // objects are 1..total-1
-    pdf += `xref\n0 ${total}\n`;
-    pdf += "0000000000 65535 f \n";
-    for (let i = 1; i < total; i++) {
-      pdf += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
-    }
-    pdf += `trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
-
-    // --- Hand off as a download ---
-    const bytes = new Uint8Array(pdf.length);
-    for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 0xff;
-    const blob = new Blob([bytes], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
+    if (!current) return;
+    const url = URL.createObjectURL(new Blob([buildPdf(drawSheet(current))], { type: "application/pdf" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = (title.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") || "commoner") + ".pdf";
+    a.download = (current.name.normalize("NFD").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") || "commoner") + ".pdf";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -1566,7 +2880,7 @@
   // ---------- Initialization ----------
   window.addEventListener("DOMContentLoaded", () => {
     populateSelect("race-select", RACES.map(r => r.name));
-    populateSelect("background-select", BACKGROUNDS.map(b => b.name));
+    populateSelect("background-select", BACKGROUNDS.map(b => b.name).sort());
   });
 </script>
 <p class="es-legal"><a href="legal.html">Notices &amp; acknowledgements</a> · Unofficial fan content, not approved or endorsed by Wizards of the Coast.</p>
