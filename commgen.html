@@ -160,6 +160,7 @@
   </div>
 </div>
 
+<script src="resources/commoner-pdf-fonts.js"></script>
 <script>
   // ---------- Global Arrays and Constants ----------
   let FIRST_NAMES = [];
@@ -2491,6 +2492,7 @@
 
     // Vital numbers
     c.hp = Math.max(4, bg.hitDie + c.mods.CON); // never frailer than the rulebook's commoner
+    c.hitDie = bg.hitDie;
     c.initiative = c.mods.DEX;
     c.passive = 10 + c.skills["Perception"];
     const armour = ARMOURS[pickRandom(bg.armour.split(""))];
@@ -2622,158 +2624,235 @@
     el("downloadPdfButton").style.display = "inline-block";
   }
 
-  // ---------- PDF Export (self-contained, no external libraries) ----------
-  // Draws a one-page A4 character sheet with the Times fonts every PDF reader
-  // carries, so nothing needs embedding. The tables hold each letter's width
-  // (thousandths of the type size, characters 32 to 255) for wrapping.
-  const PDF_WIDTHS = {
-    R: [250,333,408,500,500,833,778,180,333,333,500,564,250,333,250,278,500,500,500,500,500,500,500,500,500,500,278,278,564,564,564,444,921,722,667,667,722,611,556,722,722,333,389,722,611,889,722,722,556,722,667,556,611,722,722,944,722,722,611,333,278,333,469,500,333,444,500,444,500,444,333,500,500,278,278,500,278,778,500,500,500,500,333,389,278,500,500,722,500,500,444,480,200,480,541,350,500,350,333,500,444,1000,500,500,333,1000,556,333,889,350,611,350,350,333,333,444,444,350,500,1000,333,980,389,333,722,350,444,722,250,333,500,500,500,500,200,500,333,760,276,500,564,333,760,333,400,564,300,300,333,500,453,250,333,300,310,500,750,750,750,444,722,722,722,722,722,722,889,667,611,611,611,611,333,333,333,333,722,722,722,722,722,722,722,564,722,722,722,722,722,722,556,500,444,444,444,444,444,444,667,444,444,444,444,444,278,278,278,278,500,500,500,500,500,500,500,564,500,500,500,500,500,500,500,500],
-    B: [250,333,555,500,500,1000,833,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,930,722,667,722,722,667,611,778,778,389,500,778,667,944,722,778,611,778,722,556,667,722,722,1000,722,722,667,333,278,333,581,500,333,500,556,444,556,444,333,500,556,278,333,556,278,833,556,500,556,556,444,389,333,556,500,722,500,500,444,394,220,394,520,350,500,350,333,500,500,1000,500,500,333,1000,556,333,1000,350,667,350,350,333,333,500,500,350,500,1000,333,1000,389,333,722,350,444,722,250,333,500,500,500,500,220,500,333,747,300,500,570,333,747,333,400,570,300,300,333,556,540,250,333,300,330,500,750,750,750,500,722,722,722,722,722,722,1000,722,667,667,667,667,389,389,389,389,722,722,778,778,778,778,778,570,778,722,722,722,722,722,611,556,500,500,500,500,500,500,722,444,444,444,444,444,278,278,278,278,500,556,500,500,500,500,500,570,500,556,556,556,556,500,556,500],
-    I: [250,333,420,500,500,833,778,214,333,333,500,675,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,675,675,675,500,920,611,611,667,722,611,611,722,722,333,444,667,556,833,667,722,611,722,611,500,556,722,611,833,611,556,556,389,278,389,422,500,333,500,500,444,500,444,278,500,500,278,278,444,278,722,500,500,500,500,389,389,278,500,444,667,444,444,389,400,275,400,541,350,500,350,333,500,556,889,500,500,333,1000,500,333,944,350,556,350,350,333,333,556,556,350,500,889,333,980,389,333,667,350,389,556,250,389,500,500,500,500,275,500,333,760,276,500,675,333,760,333,400,675,300,300,333,500,523,250,333,300,310,500,750,750,750,500,611,611,611,611,611,611,889,667,611,611,611,611,333,333,333,333,722,667,722,722,722,722,722,675,722,722,722,722,722,556,611,500,500,500,500,500,500,500,667,444,444,444,444,444,278,278,278,278,500,500,500,500,500,500,500,675,500,500,500,500,500,444,500,444]
-  };
+  // ---------- PDF Export (no external libraries) ----------
+  // Draws a one-page A4 character sheet in the classic 5e arrangement, line by
+  // line, with the site's own fonts (PDF_FONTS, resources/commoner-pdf-fonts.js).
 
-  // Western European letters (é, ö, ñ) survive; other marks lose their accent.
+  // Text becomes Windows-1252, one byte a letter: é, ö and ñ survive, rarer marks lose their accent.
+  const PDF_PUNCTUATION = { "‘": "\x91", "’": "\x92", "“": "\x93", "”": "\x94", "–": "\x96", "—": "\x97" };
   function pdfSafe(str) {
     return String(str)
-      .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-")
-      .replace(/[^\x20-\x7E\xA1-\xFF]/g, ch => ch.normalize("NFD").replace(/[^\x20-\x7E]/g, ""));
+      .replace(/(^|[\s(])"/g, "$1“").replace(/"/g, "”").replace(/'/g, "’")
+      .replace(/(^|[\s(d\d])-(?=\d)/g, "$1–") // a true minus for -2
+      .replace(/[^\x20-\x7E\xA1-\xFF]/g, ch => PDF_PUNCTUATION[ch] || ch.normalize("NFD").replace(/[^\x20-\x7E]/g, ""));
   }
   function pdfWidth(str, font, size) {
     let w = 0;
-    for (const ch of str) w += PDF_WIDTHS[font][ch.charCodeAt(0) - 32] || 0;
+    for (const ch of str) w += PDF_FONTS[font].widths[ch.charCodeAt(0) - 32] || 0;
     return w * size / 1000;
-  }
-  function pdfWrap(str, font, size, width) {
-    const lines = [];
-    let line = "";
-    for (const word of str.split(/\s+/)) {
-      const longer = line ? line + " " + word : word;
-      if (line && pdfWidth(longer, font, size) > width) { lines.push(line); line = word; }
-      else line = longer;
-    }
-    if (line) lines.push(line);
-    return lines;
   }
 
   function drawSheet(c) {
-    const W = 595, M = 40, inner = W - 2 * M;
-    const INK = "0.13 0.13 0.13", COPPER = "0.62 0.36 0.18", GREY = "0.42 0.42 0.42";
+    const INK = "0.12 0.14 0.15", TEAL = "0.13 0.34 0.36", COPPER = "0.62 0.36 0.18", GREY = "0.4 0.45 0.46", MIST = "0.92 0.955 0.95", LINE = "0.75 0.82 0.82";
+    const SHORT = { STR: "Str", DEX: "Dex", CON: "Con", INT: "Int", WIS: "Wis", CHA: "Cha" };
     let s = "";
-    // y is measured from the top of the page, as on a web page
-    const text = (x, y, str, font = "R", size = 10, colour = INK) => {
-      s += `BT ${colour} rg /${font} ${size} Tf ${x.toFixed(1)} ${(842 - y).toFixed(1)} Td (${pdfSafe(str).replace(/[\\()]/g, "\\$&")}) Tj ET\n`;
-    };
-    const centred = (x, y, str, font, size, colour) => text(x - pdfWidth(pdfSafe(str), font, size) / 2, y, str, font, size, colour);
-    const rule = (x, y, w) => { s += `${COPPER} RG 0.6 w ${x} ${842 - y} m ${x + w} ${842 - y} l S\n`; };
-    const box = (x, y, w, h) => { s += `${COPPER} RG 0.8 w ${x} ${842 - y - h} ${w} ${h} re S\n`; };
-    const circle = (x, y, r, filled) => {
-      const k = r * 0.5523, cy = 842 - y;
-      s += `${INK} RG ${INK} rg 0.8 w ${x + r} ${cy} m ${x + r} ${cy + k} ${x + k} ${cy + r} ${x} ${cy + r} c ` +
-        `${x - k} ${cy + r} ${x - r} ${cy + k} ${x - r} ${cy} c ${x - r} ${cy - k} ${x - k} ${cy - r} ${x} ${cy - r} c ` +
-        `${x + k} ${cy - r} ${x + r} ${cy - k} ${x + r} ${cy} c ${filled ? "B" : "S"}\n`;
-    };
-    const paragraph = (x, y, width, str, font = "R", size = 10) => {
-      pdfWrap(pdfSafe(str), font, size, width).forEach(line => { text(x, y, line, font, size); y += size * 1.25; });
-      return y;
-    };
-    // A bold label, then text that wraps underneath it
-    const labelled = (x, y, width, label, str, font = "R", size = 10) => {
-      const indent = pdfWidth(label + " ", "B", size);
-      text(x, y, label, "B", size);
-      const words = pdfSafe(str).split(" ");
-      let first = "";
-      while (words.length && pdfWidth(first + words[0], font, size) <= width - indent) first += words.shift() + " ";
-      text(x + indent, y, first.trim(), font, size);
-      y += size * 1.25;
-      return words.length ? paragraph(x, y, width, words.join(" "), font, size) : y;
-    };
-    const heading = (x, y, width, str) => { text(x, y, str, "B", 11.5, COPPER); rule(x, y + 3.5, width); return y + 16; };
+    let tight = false; // set when a box cannot hold its text even at the smallest size
 
-    // Name and player
-    let size = 27;
-    while (pdfWidth(pdfSafe(c.name), "B", size) > inner - 150) size--;
-    text(M, 62, c.name, "B", size);
-    text(M, 80, subtitle(c), "I", 13, GREY);
-    text(W - M - 135, 62, "Player", "I", 10, GREY);
-    rule(W - M - 105, 63, 105);
+    // --- Pen strokes. y is measured from the top of the page, as on a web page ---
+    const n = v => +v.toFixed(2);
+    const raw = (x, y, bytes, font, size, colour) => {
+      s += `BT ${colour} rg /${font} ${size} Tf ${n(x)} ${n(842 - y)} Td (${bytes.replace(/[\\()]/g, "\\$&")}) Tj ET\n`;
+    };
+    // Shrinks to fit when given a width. align: 0 left, 0.5 centred, 1 right
+    const text = (x, y, str, font = "R", size = 9, colour = INK, align = 0, width = 0) => {
+      const bytes = pdfSafe(str);
+      while (width && size > 5 && pdfWidth(bytes, font, size) > width) size -= 0.25;
+      raw(x - pdfWidth(bytes, font, size) * align, y, bytes, font, size, colour);
+    };
+    const path = (points, fill, stroke, weight = 0.8) => {
+      s += (fill ? `${fill} rg ` : "") + (stroke ? `${stroke} RG ${weight} w ` : "") +
+        points.map(([x, y], i) => `${n(x)} ${n(842 - y)} ${i ? "l" : "m"}`).join(" ") + ` h ${fill && stroke ? "B" : fill ? "f" : "S"}\n`;
+    };
+    const line = (x, y, w, colour = LINE, weight = 0.5) => { s += `${colour} RG ${weight} w ${n(x)} ${n(842 - y)} m ${n(x + w)} ${n(842 - y)} l S\n`; };
+    const oval = (x, y, rx, ry, fill, stroke = TEAL, weight = 0.8) => {
+      const k = 0.5523, Y = 842 - y;
+      const p = [[rx, 0], [rx, ry * k], [rx * k, ry], [0, ry], [-rx * k, ry], [-rx, ry * k], [-rx, 0], [-rx, -ry * k], [-rx * k, -ry], [0, -ry], [rx * k, -ry], [rx, -ry * k], [rx, 0]].map(([a, b]) => `${n(x + a)} ${n(Y + b)}`);
+      s += `${fill ? fill + " rg " : ""}${stroke} RG ${weight} w ${p[0]} m ${[1, 4, 7, 10].map(i => `${p[i]} ${p[i + 1]} ${p[i + 2]} c`).join(" ")} ${fill ? "B" : "S"}\n`;
+    };
 
-    // Vital numbers
-    const stats = [["HIT POINTS", c.hp], ["ARMOUR CLASS", c.ac], ["INITIATIVE", signed(c.initiative)], ["SPEED", c.speed + " ft"], ["PASSIVE PERC.", c.passive], ["PROFICIENCY", signed(PROF_BONUS)]];
-    const bw = (inner - 5 * 7) / 6;
-    stats.forEach(([label, value], i) => {
-      const x = M + i * (bw + 7);
-      box(x, 94, bw, 44);
-      centred(x + bw / 2, 118, String(value), "B", 20);
-      centred(x + bw / 2, 131, label, "R", 7, GREY);
-    });
-    text(M, 156, "Cross one off for every point of damage:", "I", 10, GREY);
-    for (let i = 0; i < c.hp; i++) circle(M + 183 + i * 17, 152.5, 6, false);
+    // --- Frames ---
+    // Corners notched inward, with a hairline inside
+    const notched = (x, y, w, h, d) => [[x + d, y], [x + w - d, y], [x + w - d, y + d], [x + w, y + d], [x + w, y + h - d], [x + w - d, y + h - d], [x + w - d, y + h], [x + d, y + h], [x + d, y + h - d], [x, y + h - d], [x, y + d], [x + d, y + d]];
+    const frame = (x, y, w, h, label) => {
+      path(notched(x, y, w, h, 4), null, TEAL, 1.1);
+      path(notched(x + 2.5, y + 2.5, w - 5, h - 5, 4), null, LINE, 0.5);
+      if (label) text(x + w / 2, y + h - 7, label, "H", 7.5, TEAL, 0.5, w - 16);
+    };
+    // A bar with a round seal at its left: proficiency, inspiration, passive Perception
+    const sealed = (x, y, w, value, label) => {
+      path([[x + 12, y + 2], [x + w - 4, y + 2], [x + w, y + 6], [x + w, y + 18], [x + w - 4, y + 22], [x + 12, y + 22]], null, TEAL, 0.9);
+      oval(x + 13, y + 12, 13, 12, "1 1 1", TEAL, 1.1);
+      if (value) text(x + 13, y + 16.2, value, "B", 12.5, INK, 0.5);
+      text(x + 30, y + 14.8, label, "H", 7.5, TEAL, 0, w - 36);
+    };
+    const dot = (x, y, filled, r = 2.5) => oval(x, y, r, r, filled ? TEAL : null, TEAL, 0.7);
 
-    // Left: abilities and skills
-    const lw = 190;
-    let ly = 172;
-    ABILITIES.forEach(a => {
-      const skills = SKILLS_BY_ABILITY[a];
-      const h = Math.max(48, skills.length * 12.5 + 8);
-      box(M, ly, lw, h);
-      centred(M + 34, ly + h / 2 - 11, ABILITY_NAMES[a].toUpperCase(), "R", 7, GREY);
-      centred(M + 34, ly + h / 2 + 8, signed(c.mods[a]), "B", 20);
-      centred(M + 34, ly + h / 2 + 19, String(c.scores[a]), "R", 9, GREY);
-      let sy = ly + (h - skills.length * 12.5) / 2 + 9.5;
-      skills.forEach(skill => {
-        const known = c.proficient.includes(skill);
-        circle(M + 76, sy - 3, 2.6, known);
-        text(M + 84, sy, skill, known ? "B" : "R", 10);
-        const v = signed(c.skills[skill]);
-        text(M + lw - 8 - pdfWidth(v, "B", 10), sy, v, "B", 10);
-        sy += 12.5;
+    // --- Running text: pieces of [font, words], wrapped, and shrunk until it fits its box ---
+    const layout = (paras, size, width) => {
+      let y = 0;
+      const out = [];
+      paras.forEach(({ runs, indent = 0, gap = 3, bullet }) => {
+        let x = indent;
+        y += size;
+        if (bullet) out.push([1.8, y - size * 0.28, null]);
+        runs.forEach(([font, str, colour]) => pdfSafe(str).split(" ").forEach(word => {
+          const w = pdfWidth(word, font, size);
+          if (x > indent && x + w > width) { x = indent; y += size * 1.2; }
+          out.push([x, y, word, font, colour || INK]);
+          x += w + pdfWidth(" ", font, size);
+        }));
+        y += gap;
       });
-      ly += h + 6;
+      return { out, height: y };
+    };
+    const fill = (x, y, w, h, paras, size = 9.5) => {
+      let l = layout(paras, size, w);
+      while (l.height > h && size > 6.5) { size -= 0.25; l = layout(paras, size, w); }
+      if (l.height > h) tight = true;
+      l.out.forEach(([dx, dy, word, font, colour]) => word === null ? oval(x + dx, y + dy, 1.2, 1.2, COPPER, COPPER, 0.3) : raw(x + dx, y + dy, word, font, size, colour));
+      return y + l.height;
+    };
+    const plain = (str, font = "R") => ({ runs: [[font, str]] });
+    const labelled = (label, str) => ({ runs: [["B", label], ["R", str]] });
+    const bullet = str => ({ runs: [["R", str]], indent: 7, gap: 1.5, bullet: true });
+
+    // Three columns
+    const X = [28, 211, 394], CW = 173, TOP = 106, END = 806;
+
+    // --- Heading: a ribbon for the name, six fields beside it ---
+    path([[28, 40], [240, 40], [240, 84], [28, 84], [36, 62]], MIST, TEAL, 1.1);
+    text(44, 69, c.name, "H", 21, TEAL, 0, 186);
+    text(44, 94, "Character Name", "H", 7, GREY);
+    text(28, 33, "The Evershroud Isles", "H", 9, COPPER);
+    path(notched(232, 28, 335, 66, 4), "1 1 1", null); // the ribbon passes behind
+    frame(232, 28, 335, 66);
+    [["Class & Level", "Commoner 0"], ["Background", c.background], ["Player Name", ""], ["Race", c.race], ["Alignment", ""], ["Age", String(c.age)]].forEach(([label, value], i) => {
+      const x = 246 + (i % 3) * 106, y = i < 3 ? 48 : 77;
+      text(x, y, value, "R", 11, INK, 0, 98);
+      line(x, y + 3, 98, TEAL);
+      text(x, y + 10, label, "H", 6.5, GREY);
     });
 
-    // Right: what you carry and what you can do
-    const rx = M + lw + 18, rw = inner - lw - 18;
-    let ry = heading(rx, 183, rw, "Weapon and armour");
-    ry = labelled(rx, ry, rw, c.weapon.name + ":", `${c.weapon.attack} to hit, ${c.weapon.damage} ${c.weapon.type}${c.weapon.note ? ` (${c.weapon.note})` : ""}`);
-    ry = labelled(rx, ry, rw, "Armour:", c.armour);
-    ry = heading(rx, ry + 9, rw, c.feature);
-    ry = paragraph(rx, ry, rw, c.featureDesc);
-    if (c.features.length) {
-      ry = heading(rx, ry + 9, rw, c.race + " features");
-      c.features.forEach(f => { circle(rx + 3, ry - 3, 1.2, true); ry = paragraph(rx + 10, ry, rw - 10, f); });
-    }
-    ry = heading(rx, ry + 9, rw, "Belongings");
-    [...c.equipment, c.trinket].forEach(item => { circle(rx + 3, ry - 3, 1.2, true); ry = paragraph(rx + 10, ry, rw - 10, item); });
-    ry = labelled(rx, ry + 3, rw, "Purse:", c.coin);
-    ry = labelled(rx, ry, rw, "Tools:", c.tools);
-    ry = labelled(rx, ry, rw, "Languages:", c.languages.join(", "));
+    // --- Left: abilities, saves, skills ---
+    ABILITIES.forEach((a, i) => {
+      const x = X[0], y = TOP + i * 79, w = 56, h = 64;
+      path([[x + 5, y], [x + w - 5, y], [x + w, y + 5], [x + w, y + h - 12], [x + w - 12, y + h], [x + 12, y + h], [x, y + h - 12], [x, y + 5]], MIST, TEAL, 1.1);
+      text(x + w / 2, y + 12, ABILITY_NAMES[a], "H", 7, TEAL, 0.5, w - 6);
+      text(x + w / 2, y + 40, signed(c.mods[a]), "B", 25, INK, 0.5);
+      oval(x + w / 2, y + h, 13, 8.5, "1 1 1", TEAL, 1);
+      text(x + w / 2, y + h + 4, String(c.scores[a]), "B", 11, INK, 0.5);
+    });
+    const sx = X[0] + 64, sw = CW - 64;
+    sealed(sx, TOP, sw, "", "Inspiration");
+    sealed(sx, TOP + 30, sw, signed(PROF_BONUS), "Proficiency Bonus");
+    const row = (y, known, value, name, ability) => {
+      dot(sx + 11, y - 2.8, known);
+      text(sx + 27, y, value, known ? "B" : "R", 9, INK, 0.5);
+      line(sx + 19, y + 1.8, 16);
+      text(sx + 38, y, name, known ? "B" : "R", 8.5, INK, 0, 50);
+      if (ability) text(sx + sw - 7, y, SHORT[ability], "I", 7, GREY, 1);
+    };
+    frame(sx, TOP + 62, sw, 98, "Saving Throws");
+    ABILITIES.forEach((a, i) => row(TOP + 77 + i * 12.6, false, signed(c.mods[a]), ABILITY_NAMES[a]));
+    frame(sx, TOP + 168, sw, 300, "Skills");
+    const skillAbility = {};
+    ABILITIES.forEach(a => SKILLS_BY_ABILITY[a].forEach(skill => { skillAbility[skill] = a; }));
+    Object.keys(skillAbility).sort().forEach((skill, i) => row(TOP + 184 + i * 15.4, c.proficient.includes(skill), signed(c.skills[skill]), skill, skillAbility[skill]));
+    sealed(X[0], 586, CW, String(c.passive), "Passive Wisdom (Perception)");
+    frame(X[0], 618, CW, 80, "Other Proficiencies & Languages");
+    fill(X[0] + 9, 624, CW - 18, 58, [labelled("Tools:", c.tools), labelled("Weapons:", "the tools of the trade"), labelled("Languages:", c.languages.join(", "))]);
+    frame(X[0], 706, CW, END - 706, "How to Play");
+    fill(X[0] + 9, 712, CW - 18, 78, [
+      plain("To try something risky, roll a d20 and add the number beside the skill that fits, or the big ability number if none does."),
+      plain("To attack, roll a d20 and add your attack bonus. Match or beat the target's armour class, then roll the damage.")], 9);
 
-    // Full width: the person, and a crib for anyone new to the game
-    let y = heading(M, Math.max(ly + 14, ry + 9), inner, "Who you are");
-    y = labelled(M, y, inner, "People notice", c.look + ".", "R", 11);
-    c.traits.forEach(t => { y = paragraph(M, y, inner, t, "I", 11); });
-    y = labelled(M, y, inner, "Your trouble:", c.trouble, "I", 11);
-    y = heading(M, y + 9, inner, "How to play");
-    y = paragraph(M, y, inner, "To try something risky, roll a d20 and add the number beside the skill that fits, or the large ability number if none does. To attack, roll a d20 and add your \"to hit\" number; if you match or beat the target's armour class, roll the damage.");
-    c.sheetEnd = Math.round(y); // must stay above the footer at 812
-    if (y < 770) {
-      y = heading(M, y + 9, inner, "Notes");
-      for (y += 8; y < 800; y += 20) rule(M, y, inner);
-    }
-    centred(W / 2, 822, "The Evershroud Isles. Unofficial fan content, not approved or endorsed by Wizards of the Coast.", "I", 7.5, GREY);
+    // --- Middle: staying alive, fighting, belongings ---
+    const mx = X[1], mid = mx + CW / 2;
+    path([[mx + 25.5, TOP], [mx + 47, TOP + 6], [mx + 50, TOP + 6], [mx + 50, TOP + 32], [mx + 40, TOP + 48], [mx + 25.5, TOP + 58], [mx + 11, TOP + 48], [mx + 1, TOP + 32], [mx + 1, TOP + 6], [mx + 4, TOP + 6]], MIST, TEAL, 1.1);
+    text(mx + 25.5, TOP + 31, String(c.ac), "B", 21, INK, 0.5);
+    text(mx + 25.5, TOP + 41, "Armour", "H", 6.5, TEAL, 0.5);
+    text(mx + 25.5, TOP + 48, "Class", "H", 6.5, TEAL, 0.5);
+    [["Initiative", signed(c.initiative)], ["Speed", c.speed + " ft"]].forEach(([label, value], i) => {
+      frame(mx + 58 + i * 60, TOP, 55, 58, label);
+      text(mx + 85.5 + i * 60, TOP + 34, value, "B", 19, INK, 0.5, 46);
+    });
+    frame(mx, 172, CW, 82, "Current Hit Points");
+    text(mx + 10, 186, "Hit Point Maximum", "R", 8.5, GREY);
+    line(mx + 88, 188, 74);
+    text(mx + 125, 186, String(c.hp), "B", 12, INK, 0.5);
+    for (let i = 0; i < c.hp; i++) oval(mid + (i - (c.hp - 1) / 2) * 12, 207, 4.8, 4.8, null, TEAL, 0.9);
+    text(mid, 224, "Cross one off for every point of damage", "I", 7.5, GREY, 0.5);
+    frame(mx, 262, 82, 52, "Hit Dice");
+    text(mx + 41, 290, "1d" + c.hitDie, "B", 16, INK, 0.5);
+    frame(mx + 91, 262, 82, 52, "Death Saves");
+    ["Successes", "Failures"].forEach((label, i) => {
+      text(mx + 100, 279 + i * 14, label, "R", 7.5);
+      for (let j = 0; j < 3; j++) dot(mx + 143 + j * 9.5, 276.5 + i * 14, false, 3.3);
+    });
+    frame(mx, 322, CW, 126, "Attacks");
+    [["Name", 9], ["Bonus", 76], ["Damage", 103]].forEach(([label, dx]) => text(mx + dx, 336, label, "H", 6.5, GREY));
+    const attacks = [
+      [c.weapon.name, c.weapon.attack, c.weapon.damage.replace(/ ([+-]) /, "$1") + " " + c.weapon.type],
+      ["Unarmed Strike", signed(c.mods.STR + PROF_BONUS), Math.max(0, 1 + c.mods.STR) + " bludgeoning"],
+      ["", "", ""]
+    ];
+    attacks.forEach(([name, bonus, damage], i) => {
+      const y = 341 + i * 18;
+      [[7, 66], [75, 24], [101, 65]].forEach(([dx, w]) => path([[mx + dx, y], [mx + dx + w, y], [mx + dx + w, y + 15], [mx + dx, y + 15]], MIST, null));
+      text(mx + 10, y + 10.5, name, "B", 9, INK, 0, 60);
+      text(mx + 87, y + 10.5, bonus, "B", 9.5, INK, 0.5);
+      text(mx + 104, y + 10.5, damage, "R", 8.5, INK, 0, 60);
+    });
+    fill(mx + 9, 397, CW - 18, 36, [
+      ...(c.weapon.note ? [labelled(c.weapon.name + ":", c.weapon.note)] : []), labelled("Wearing:", c.armour)], 8.5);
+    frame(mx, 456, CW, END - 456, "Equipment");
+    const coins = { cp: "", sp: "", ep: "", gp: "", pp: "" };
+    c.coin.split(", ").forEach(part => { const [amount, kind] = part.split(" "); coins[kind] = amount; });
+    Object.entries(coins).forEach(([kind, amount], i) => {
+      const y = 466 + i * 27;
+      path([[mx + 8, y + 5], [mx + 13, y], [mx + 41, y], [mx + 46, y + 5], [mx + 46, y + 16], [mx + 41, y + 21], [mx + 13, y + 21], [mx + 8, y + 16]], MIST, TEAL, 0.8);
+      text(mx + 27, y + 8, kind.toUpperCase(), "H", 6, TEAL, 0.5);
+      text(mx + 27, y + 18, amount, "B", 10.5, INK, 0.5);
+    });
+    const listEnd = fill(mx + 54, 465, CW - 63, 230, [...c.equipment, c.trinket].map(bullet));
+    for (let y = Math.max(listEnd + 18, 622); y < END - 16; y += 17) line(mx + 10, y, CW - 20);
+
+    // --- Right: who they are ---
+    const rx = X[2];
+    frame(rx, TOP, CW, 120, "Personality Traits");
+    fill(rx + 9, TOP + 7, CW - 18, 96, c.traits.map(t => ({ ...plain(t), gap: 6 })), 10);
+    frame(rx, 234, CW, 54, "Appearance");
+    fill(rx + 9, 241, CW - 18, 31, [plain(c.look[0].toUpperCase() + c.look.slice(1) + ".")], 10);
+    frame(rx, 296, CW, 66, "Trouble");
+    fill(rx + 9, 303, CW - 18, 43, [plain(c.trouble)], 10);
+    frame(rx, 370, CW, 262, "Features & Traits");
+    fill(rx + 9, 378, CW - 18, 236, [
+      { runs: [["B", c.feature, COPPER]], gap: 2 }, { runs: [["R", c.featureDesc]], gap: 8 },
+      ...(c.features.length ? [{ runs: [["B", c.race, COPPER]], gap: 2 }] : []), ...c.features.map(bullet)], 10);
+    frame(rx, 640, CW, END - 640, "Notes & Last Words");
+    for (let y = 662; y < END - 16; y += 17) line(rx + 10, y, CW - 20);
+
+    text(297.5, 822, "Unofficial fan content, not approved or endorsed by Wizards of the Coast.", "I", 7, GREY, 0.5);
+    c.tight = tight;
     return s;
   }
 
   function buildPdf(content) {
-    const font = name => `<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`;
+    const keys = Object.keys(PDF_FONTS);
     const objects = [
       "<< /Type /Catalog /Pages 2 0 R >>",
       "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /R 5 0 R /B 6 0 R /I 7 0 R >> >> /Contents 4 0 R >>",
-      `<< /Length ${content.length} >>\nstream\n${content}endstream`,
-      font("Times-Roman"), font("Times-Bold"), font("Times-Italic")
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << ${keys.map((k, i) => `/${k} ${5 + i * 3} 0 R`).join(" ")} >> >> /Contents 4 0 R >>`,
+      `<< /Length ${content.length} >>\nstream\n${content}endstream`
     ];
-    let pdf = "%PDF-1.4\n";
+    keys.forEach((k, i) => {
+      const f = PDF_FONTS[k], at = 5 + i * 3, file = atob(f.data);
+      objects.push(
+        `<< /Type /Font /Subtype /TrueType /BaseFont /${f.name} /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 255 /Widths [${f.widths.join(" ")}] /FontDescriptor ${at + 1} 0 R >>`,
+        `<< /Type /FontDescriptor /FontName /${f.name} /Flags ${f.italic ? 96 : 32} /FontBBox [${f.bbox.join(" ")}] /ItalicAngle ${f.italic ? -10 : 0} /Ascent ${f.ascent} /Descent ${f.descent} /CapHeight 640 /StemV 80 /FontFile2 ${at + 2} 0 R >>`,
+        `<< /Length ${file.length} /Length1 ${f.length} /Filter /FlateDecode >>\nstream\n${file}\nendstream`);
+    });
+    let pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
     const offsets = objects.map((body, i) => {
       const at = pdf.length;
       pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
