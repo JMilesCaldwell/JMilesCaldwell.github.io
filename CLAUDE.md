@@ -72,6 +72,7 @@ Before committing a page change:
 | `ingen.html` | InGen tool |
 | `mapgen.html` / `mapgen2.html` | Map generators |
 | `dmscreen.html` | DM screen (in-person table play) |
+| `warhammer-statblocks.html` | Stat blocks for Joe's Warhammer 40k one-shot (2014 rules, two level 5-6 PCs + an NPC inquisitor, three separate fights). Static HTML, no scripts, prints to A4. Own drab-green look, not Mistglass, since it isn't Evershroud. Unlinked and `noindex` so players don't stumble on it. |
 | `dmscreen-online.html` | DM screen for online play (Discord/Owlbear): initiative/HP/AC tracker, 2014 rules, shops (shared stock with the shop pages + draft additions), SRD prices, Open5e search, other pages in an iframe. Modern-utility look by request. |
 | `bestiary.html` | Monster bestiary |
 | `calendar.html` | In-game calendar with weather/sea conditions. Date/weather/sea-lane logic lives in `resources/berynian.js` (shared with the hub); sea lanes and the 10% freak weather are seeded by the in-world date, so everyone sees the same answer all day. |
