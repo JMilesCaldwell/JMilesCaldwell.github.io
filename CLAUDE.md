@@ -72,7 +72,9 @@ Before committing a page change:
 | `ingen.html` | InGen tool |
 | `mapgen.html` / `mapgen2.html` | Map generators |
 | `dmscreen.html` | DM screen (in-person table play) |
-| `warhammer-statblocks.html` | Stat blocks for Joe's Warhammer 40k one-shot (2014 rules, two level 5 PCs built from Joe's *Lex Imperialis* handout + an NPC inquisitor, three separate fights; weapon stats and house rules match the Lex), plus a section of optional extras: cultists, a Great Unclean One and a Keeper of Secrets, scaled down as "half through the veil". Static HTML, no scripts, prints to A4. Own drab-green look, not Mistglass, since it isn't Evershroud. Unlinked and `noindex` so players don't stumble on it. |
+| `warhammer-intro.html` | **Emperor's Day**, Joe's Warhammer 40k one-shot (a deadpan Christmas parody). Player-facing prologue, Chapters I to III: Joe's own text, only typos and spelling corrected. Own dark look, inline CSS. Links on to the adventure for the GM. |
+| `warhammer-adventure.html` | The same one-shot, Chapters IV to XII, GM only: read-aloud boxes, NPCs, scenes, links to each fight. Built on Joe's outline. Shares `resources/warhammer.css` with the stat blocks. |
+| `warhammer-statblocks.html` | The same one-shot's stat blocks in adventure order: six fights, 2014 rules, balanced for a level 5 Chaplain and Battle Sister from Joe's *Lex Imperialis* handout plus the NPC inquisitor. Two "gifts" (long rests) are load-bearing for the balance. All three pages are static, printable, `noindex`, not linked from the hub (spoilers), and not Mistglass, since this isn't Evershroud. |
 | `dmscreen-online.html` | DM screen for online play (Discord/Owlbear): initiative/HP/AC tracker, 2014 rules, shops (shared stock with the shop pages + draft additions), SRD prices, Open5e search, other pages in an iframe. Modern-utility look by request. |
 | `bestiary.html` | Monster bestiary |
 | `calendar.html` | In-game calendar with weather/sea conditions. Date/weather/sea-lane logic lives in `resources/berynian.js` (shared with the hub); sea lanes and the 10% freak weather are seeded by the in-world date, so everyone sees the same answer all day. |
